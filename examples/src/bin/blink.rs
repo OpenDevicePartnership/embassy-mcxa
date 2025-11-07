@@ -6,8 +6,8 @@ use embassy_mcxa as hal;
 use embassy_mcxa::bind_interrupts;
 use embassy_mcxa_examples::init_led_gpio_clocks;
 use embassy_time::{Duration, Timer};
-use hal::gpio::pins::PIO3_18;
 use hal::gpio::{Level, Output};
+use hal::peripherals::P3_18;
 
 // Bind only OS_EVENT for timer interrupts
 bind_interrupts!(struct Irqs {
@@ -20,7 +20,7 @@ static KEEP_OS_EVENT: unsafe extern "C" fn() = OS_EVENT;
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
-    let _p = hal::init(hal::config::Config::default());
+    let p = hal::init(hal::config::Config::default());
 
     unsafe {
         init_led_gpio_clocks(hal::pac());
@@ -32,9 +32,9 @@ async fn main(_spawner: Spawner) {
     hal::ostimer::time_driver::init(hal::config::Config::default().time_interrupt_priority, 1_000_000);
 
     // Configure LED pin for GPIO mode
-    PIO3_18::set_mux_gpio();
+    P3_18::set_mux_gpio();
 
-    let mut led = Output::new(PIO3_18::degrade(), Level::High);
+    let mut led = Output::new(p.P3_18, Level::High);
 
     // Complex blinking pattern: SOS in Morse code
     // S: ... (3 short)
