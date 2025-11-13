@@ -7,7 +7,7 @@ use embassy_executor::Spawner;
 use embassy_mcxa::bind_interrupts;
 use embassy_mcxa_examples::{init_ostimer0, init_uart2};
 use hal::uart;
-use {cortex_m, defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
+use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
 // Bind only OS_EVENT, and retain the symbol explicitly so it can't be GC'ed.
 bind_interrupts!(struct Irqs {

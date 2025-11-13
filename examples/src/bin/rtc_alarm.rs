@@ -2,10 +2,10 @@
 #![no_main]
 
 use embassy_executor::Spawner;
+use embassy_mcxa as hal;
 use embassy_mcxa_examples::init_uart2;
 use hal::rtc::{RtcDateTime, RtcInterruptEnable};
-use hal::{uart, InterruptExt};
-use {cortex_m, embassy_mcxa as hal};
+use hal::{InterruptExt, uart};
 
 type MyRtc = hal::rtc::Rtc<hal::rtc::Rtc0>;
 
@@ -81,6 +81,4 @@ async fn main(_spawner: Spawner) {
     }
 
     uart.write_str_blocking("Example complete - Test PASSED!\r\n");
-
-    loop {}
 }

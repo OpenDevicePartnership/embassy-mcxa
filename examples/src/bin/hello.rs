@@ -71,7 +71,7 @@ async fn main(_spawner: Spawner) {
                     } else {
                         uart.write_str_blocking("Invalid number for hex command\r\n");
                     }
-                } else if command.len() > 0 {
+                } else if !command.is_empty() {
                     uart.write_str_blocking("Unknown command: ");
                     uart.write_str_blocking(core::str::from_utf8(command).unwrap_or(""));
                     uart.write_str_blocking("\r\n");
@@ -100,7 +100,7 @@ async fn main(_spawner: Spawner) {
 fn parse_u8(bytes: &[u8]) -> Result<u8, ()> {
     let mut result = 0u8;
     for &b in bytes {
-        if b >= b'0' && b <= b'9' {
+        if b.is_ascii_digit() {
             result = result.checked_mul(10).ok_or(())?;
             result = result.checked_add(b - b'0').ok_or(())?;
         } else {
