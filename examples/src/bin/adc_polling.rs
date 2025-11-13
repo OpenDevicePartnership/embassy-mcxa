@@ -2,41 +2,37 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use hal::adc::{LpadcConfig, TriggerPriorityPolicy};
+use embassy_mcxa as hal;
+use embassy_mcxa_examples::{init_adc, init_uart2};
+use hal::adc::{ConvResult, LpadcConfig, TriggerPriorityPolicy};
+use hal::pac::adc1::cfg::{Pwrsel, Refsel};
+use hal::pac::adc1::cmdl1::{Adch, Mode};
+use hal::pac::adc1::ctrl::CalAvgs;
+use hal::pac::adc1::tctrl::Tcmd;
 use hal::uart;
-use mcxa_pac::adc1::cfg::{Pwrsel, Refsel};
-use mcxa_pac::adc1::cmdl1::{Adch, Mode};
-use mcxa_pac::adc1::ctrl::CalAvgs;
-use mcxa_pac::adc1::tctrl::Tcmd;
-use {cortex_m, embassy_mcxa276 as hal};
-mod common;
 
-use hal::{bind_interrupts, InterruptExt};
+use core::fmt::Write;
+
+use heapless::String;
 use {defmt_rtt as _, panic_probe as _};
 
-bind_interrupts!(struct Irqs {
-    ADC1 => hal::adc::AdcHandler;
-});
-
-#[used]
-#[no_mangle]
-static KEEP_ADC: unsafe extern "C" fn() = ADC1;
+const G_LPADC_RESULT_SHIFT: u32 = 0;
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
     let p = hal::init(hal::config::Config::default());
 
     unsafe {
-        common::init_uart2(hal::pac());
+        init_uart2(hal::pac());
     }
 
     let src = unsafe { hal::clocks::uart2_src_hz(hal::pac()) };
     let uart = uart::Uart::<uart::Lpuart2>::new(p.LPUART2, uart::Config::new(src));
 
-    uart.write_str_blocking("\r\n=== ADC interrupt Example ===\r\n");
+    uart.write_str_blocking("\r\n=== ADC polling Example ===\r\n");
 
     unsafe {
-        common::init_adc(hal::pac());
+        init_adc(hal::pac());
     }
 
     let adc_config = LpadcConfig {
@@ -68,22 +64,15 @@ async fn main(_spawner: Spawner) {
 
     uart.write_str_blocking("\r\n=== ADC configuration done... ===\r\n");
 
-    adc.enable_interrupt(0x1);
-
-    unsafe {
-        hal::interrupt::ADC1.enable();
-    }
-
-    unsafe {
-        cortex_m::interrupt::enable();
-    }
-
     loop {
         adc.do_software_trigger(1);
-        while !adc.is_interrupt_triggered() {
-            // Wait until the interrupt is triggered
+        let mut result: Option<ConvResult> = None;
+        while result.is_none() {
+            result = hal::adc::get_conv_result();
         }
-        uart.write_str_blocking("\r\n*** ADC interrupt TRIGGERED! ***\r\n");
-        //TBD need to print the value
+        let value = result.unwrap().conv_value >> G_LPADC_RESULT_SHIFT;
+        let mut buf: String<16> = String::new(); // adjust size as needed
+        write!(buf, "\r\nvalue: {}\r\n", value).unwrap();
+        uart.write_str_blocking(&buf);
     }
 }

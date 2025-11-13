@@ -2,10 +2,10 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_mcxa276 as hal;
+use embassy_mcxa as hal;
 use hal::uart;
 
-mod common;
+use embassy_mcxa_examples::init_uart2;
 
 use {defmt_rtt as _, panic_probe as _};
 
@@ -24,7 +24,7 @@ async fn main(_spawner: Spawner) {
 
     // Board-level init for UART2 clocks and pins.
     unsafe {
-        common::init_uart2(hal::pac());
+        init_uart2(hal::pac());
     }
 
     // Get UART source frequency from clock configuration
