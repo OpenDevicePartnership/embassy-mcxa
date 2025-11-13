@@ -2,12 +2,9 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_mcxa as hal;
-use hal::uart;
-
 use embassy_mcxa_examples::init_uart2;
-
-use {defmt_rtt as _, panic_probe as _};
+use hal::uart;
+use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
 /// Simple helper to write a byte as hex to UART
 fn write_hex_byte(uart: &hal::uart::Uart<hal::uart::Lpuart2>, byte: u8) {

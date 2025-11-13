@@ -1,8 +1,9 @@
 #![no_std]
 #![no_main]
 
+use core::fmt::Write;
+
 use embassy_executor::Spawner;
-use embassy_mcxa as hal;
 use embassy_mcxa_examples::{init_adc, init_uart2};
 use hal::adc::{ConvResult, LpadcConfig, TriggerPriorityPolicy};
 use hal::pac::adc1::cfg::{Pwrsel, Refsel};
@@ -10,11 +11,8 @@ use hal::pac::adc1::cmdl1::{Adch, Mode};
 use hal::pac::adc1::ctrl::CalAvgs;
 use hal::pac::adc1::tctrl::Tcmd;
 use hal::uart;
-
-use core::fmt::Write;
-
 use heapless::String;
-use {defmt_rtt as _, panic_probe as _};
+use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
 const G_LPADC_RESULT_SHIFT: u32 = 0;
 

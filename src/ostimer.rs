@@ -521,8 +521,8 @@ pub mod time_driver {
     use embassy_time_driver as etd;
 
     use super::{
-        ALARM_ACTIVE, ALARM_CALLBACK, ALARM_FLAG, ALARM_TARGET_TIME, EVTIMER_HI_MASK, EVTIMER_HI_SHIFT,
-        LOW_32_BIT_MASK, Regs, bin_to_gray, now_ticks_read,
+        bin_to_gray, now_ticks_read, Regs, ALARM_ACTIVE, ALARM_CALLBACK, ALARM_FLAG, ALARM_TARGET_TIME,
+        EVTIMER_HI_MASK, EVTIMER_HI_SHIFT, LOW_32_BIT_MASK,
     };
     use crate::pac;
     pub struct Driver;

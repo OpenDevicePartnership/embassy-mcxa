@@ -3,7 +3,7 @@
 
 use embassy_executor::Spawner;
 use embassy_mcxa_examples::init_uart2;
-use hal::lpuart::{Config, Lpuart, lib};
+use hal::lpuart::{lib, Config, Lpuart};
 use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
 #[embassy_executor::main]
