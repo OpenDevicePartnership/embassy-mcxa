@@ -5,7 +5,7 @@ use embassy_executor::Spawner;
 use embassy_mcxa as hal;
 use embassy_mcxa_examples::init_uart2;
 use hal::rtc::{RtcDateTime, RtcInterruptEnable};
-use hal::{InterruptExt, uart};
+use hal::{uart, InterruptExt};
 
 type MyRtc = hal::rtc::Rtc<hal::rtc::Rtc0>;
 
