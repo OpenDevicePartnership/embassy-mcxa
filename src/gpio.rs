@@ -80,10 +80,12 @@ pub trait GpioPin: SealedPin + Sized + PeripheralType + Into<AnyPin> + 'static {
 }
 
 impl SealedPin for AnyPin {
+    #[inline]
     fn pin_port(&self) -> usize {
         self.port * 32 + self.pin
     }
 
+    #[inline]
     fn gpio(&self) -> &'static crate::pac::gpio0::RegisterBlock {
         self.gpio()
     }
@@ -94,10 +96,12 @@ impl GpioPin for AnyPin {}
 macro_rules! impl_pin {
     ($peri:ident, $port:expr, $pin:expr, $block:ident) => {
         impl SealedPin for crate::peripherals::$peri {
+            #[inline]
             fn pin_port(&self) -> usize {
                 $port * 32 + $pin
             }
 
+            #[inline]
             fn gpio(&self) -> &'static crate::pac::gpio0::RegisterBlock {
                 unsafe { &*crate::pac::$block::ptr() }
             }
@@ -117,6 +121,7 @@ macro_rules! impl_pin {
                 AnyPin::new(self.port(), self.pin(), self.gpio())
             }
 
+            #[inline]
             pub fn set_mux_gpio() {
                 paste! {
                     let port = unsafe { crate::pac::[<Port $port>]::steal()};
@@ -299,6 +304,10 @@ pub struct Flex<'d> {
 }
 
 impl<'d> Flex<'d> {
+    /// Wrap the pin in a `Flex`.
+    ///
+    /// The pin remains unmodified. The initial output level is unspecified, but
+    /// can be changed before the pin is put into output mode.
     pub fn new(pin: Peri<'d, impl GpioPin>) -> Self {
         Self {
             pin: pin.into(),
@@ -306,36 +315,50 @@ impl<'d> Flex<'d> {
         }
     }
 
-    #[inline(always)]
+    #[inline]
     fn gpio(&self) -> &'static crate::pac::gpio0::RegisterBlock {
         self.pin.gpio()
     }
 
-    #[inline(always)]
+    #[inline]
     fn mask(&self) -> u32 {
         self.pin.mask()
     }
 
+    /// Put the pin into input mode.
+    ///
+    /// The pull setting is left unchanged.
+    #[inline]
     pub fn set_as_input(&mut self) {
         let mask = self.mask();
         let gpio = self.gpio();
         gpio.pddr().modify(|r, w| unsafe { w.bits(r.bits() & !mask) });
     }
 
+    /// Put the pin into output mode.
+    ///
+    /// The initial output level is left unchanged.
+    #[inline]
     pub fn set_as_output(&mut self) {
         let mask = self.mask();
         let gpio = self.gpio();
         gpio.pddr().modify(|r, w| unsafe { w.bits(r.bits() | mask) });
     }
 
+    /// Set output level to High.
+    #[inline]
     pub fn set_high(&mut self) {
         self.gpio().psor().write(|w| unsafe { w.bits(self.mask()) });
     }
 
+    /// Set output level to Low.
+    #[inline]
     pub fn set_low(&mut self) {
         self.gpio().pcor().write(|w| unsafe { w.bits(self.mask()) });
     }
 
+    /// Set output level to the given `Level`.
+    #[inline]
     pub fn set_level(&mut self, level: Level) {
         match level {
             Level::High => self.set_high(),
@@ -343,22 +366,32 @@ impl<'d> Flex<'d> {
         }
     }
 
+    /// Toggle output level.
+    #[inline]
     pub fn toggle(&mut self) {
         self.gpio().ptor().write(|w| unsafe { w.bits(self.mask()) });
     }
 
+    /// Get whether the pin input level is high.
+    #[inline]
     pub fn is_high(&self) -> bool {
         (self.gpio().pdir().read().bits() & self.mask()) != 0
     }
 
+    /// Get whether the pin input level is low.
+    #[inline]
     pub fn is_low(&self) -> bool {
         !self.is_high()
     }
 
+    /// Is the output pin set as high?
+    #[inline]
     pub fn is_set_high(&self) -> bool {
         self.is_high()
     }
 
+    /// Is the output pin set as low?
+    #[inline]
     pub fn is_set_low(&self) -> bool {
         !self.is_set_high()
     }
@@ -370,6 +403,7 @@ pub struct Output<'d> {
 }
 
 impl<'d> Output<'d> {
+    /// Create a GPIO output driver for a [GpioPin] with the provided [Level].
     pub fn new(pin: Peri<'d, impl GpioPin>, initial: Level) -> Self {
         let mut flex = Flex::new(pin);
         flex.set_level(initial);
@@ -377,37 +411,44 @@ impl<'d> Output<'d> {
         Self { flex }
     }
 
+    /// Set the output as high.
     #[inline]
     pub fn set_high(&mut self) {
         self.flex.set_high();
     }
 
+    /// Set the output as low.
     #[inline]
     pub fn set_low(&mut self) {
         self.flex.set_low();
     }
 
+    /// Set the output level.
     #[inline]
     pub fn set_level(&mut self, level: Level) {
         self.flex.set_level(level);
     }
 
+    /// Toggle the output level.
     #[inline]
     pub fn toggle(&mut self) {
         self.flex.toggle();
     }
 
+    /// Is the output pin set as high?
     #[inline]
     pub fn is_set_high(&self) -> bool {
         self.flex.is_high()
     }
 
+    /// Is the output pin set as low?
     #[inline]
     pub fn is_set_low(&self) -> bool {
         !self.is_set_high()
     }
 
     /// Expose the inner `Flex` if callers need to reconfigure the pin.
+    #[inline]
     pub fn into_flex(self) -> Flex<'d> {
         self.flex
     }
@@ -419,28 +460,36 @@ pub struct Input<'d> {
 }
 
 impl<'d> Input<'d> {
+    /// Create a GPIO input driver for a [GpioPin].
     pub fn new(pin: Peri<'d, impl GpioPin>) -> Self {
         let mut flex = Flex::new(pin);
         flex.set_as_input();
         Self { flex }
     }
 
+    /// Get whether the pin input level is high.
     #[inline]
     pub fn is_high(&self) -> bool {
         self.flex.is_high()
     }
 
+    /// Get whether the pin input level is low.
     #[inline]
     pub fn is_low(&self) -> bool {
         self.flex.is_low()
     }
 
+    /// Expose the inner `Flex` if callers need to reconfigure the pin.
+    #[inline]
     pub fn into_flex(self) -> Flex<'d> {
         self.flex
     }
 }
 
+// Both embedded_hal 0.2 and 1.0 must be supported by embassy HALs.
 impl embedded_hal_02::digital::v2::InputPin for Flex<'_> {
+    // GPIO operations on this block cannot fail, therefor we set the error type
+    // to Infallible to guarantee that we can only produce Ok variants.
     type Error = Infallible;
 
     #[inline]
