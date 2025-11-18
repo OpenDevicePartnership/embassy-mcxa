@@ -16,16 +16,7 @@ use embassy_mcxa::clocks::periph_helpers::OstimerClockSel;
 use embassy_mcxa::clocks::PoweredClock;
 use embassy_mcxa::lpuart::{Blocking, Config, Lpuart};
 use embassy_time::{Duration, Timer};
-use hal::bind_interrupts;
 use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
-
-bind_interrupts!(struct Irqs {
-    OS_EVENT => hal::ostimer::time_driver::OsEventHandler;
-});
-
-#[used]
-#[no_mangle]
-static KEEP_OS_EVENT: unsafe extern "C" fn() = OS_EVENT;
 
 // Global counters for race condition detection
 static ALARM_CALLBACK_COUNT: AtomicU32 = AtomicU32::new(0);

@@ -11,12 +11,7 @@ use embassy_mcxa::clocks::periph_helpers::OstimerClockSel;
 use embassy_mcxa::clocks::PoweredClock;
 use embassy_mcxa::lpuart::{Blocking, Config, Lpuart};
 use embassy_time::{Duration, Timer};
-use hal::bind_interrupts;
 use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
-
-bind_interrupts!(struct Irqs {
-    OS_EVENT => hal::ostimer::time_driver::OsEventHandler;
-});
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {

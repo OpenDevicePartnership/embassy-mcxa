@@ -694,12 +694,12 @@ pub mod time_driver {
             }
         });
     }
+}
 
-    /// Type-level handler to be used with bind_interrupts! for OS_EVENT.
-    pub struct OsEventHandler;
-    impl crate::interrupt::typelevel::Handler<crate::interrupt::typelevel::OS_EVENT> for OsEventHandler {
-        unsafe fn on_interrupt() {
-            on_interrupt();
-        }
-    }
+use crate::pac::interrupt;
+
+#[allow(non_snake_case)]
+#[interrupt]
+fn OS_EVENT() {
+    time_driver::on_interrupt()
 }
