@@ -22,9 +22,6 @@ async fn main(_spawner: Spawner) {
 
     defmt::info!("Blink example");
 
-    // Initialize embassy-time global driver backed by OSTIMER0
-    hal::ostimer::time_driver::init(hal::config::Config::default().time_interrupt_priority, 1_000_000);
-
     let mut red = Output::new(p.P3_18, Level::High);
     let mut green = Output::new(p.P3_19, Level::High);
     let mut blue = Output::new(p.P3_21, Level::High);

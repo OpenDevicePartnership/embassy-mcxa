@@ -96,12 +96,6 @@ async fn main(_spawner: Spawner) {
 
     // The bind_interrupts! macro handles handler binding automatically
 
-    // Initialize the OSTIMER time driver FIRST
-    hal::ostimer::time_driver::init(
-        hal::interrupt::Priority::from(3),
-        1_000_000, // 1MHz clock
-    );
-
     uart.write_str_blocking("Time driver initialized\n");
 
     // Create OSTIMER instance

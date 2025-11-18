@@ -54,9 +54,6 @@ async fn main(_spawner: Spawner) {
 
     uart.write_str_blocking("OSTIMER Alarm Example\n");
 
-    // Initialize embassy-time global driver backed by OSTIMER0
-    hal::ostimer::time_driver::init(hal::config::Config::default().time_interrupt_priority, 1_000_000);
-
     // Create OSTIMER instance
     let config = hal::ostimer::Config {
         init_match_max: true,

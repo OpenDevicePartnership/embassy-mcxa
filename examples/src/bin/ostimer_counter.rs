@@ -44,12 +44,6 @@ async fn main(_spawner: Spawner) {
 
     uart.write_str_blocking("OSTIMER Counter Reading and Reset Example\n");
 
-    // Initialize the OSTIMER time driver
-    hal::ostimer::time_driver::init(
-        hal::interrupt::Priority::from(3),
-        1_000_000, // 1MHz clock
-    );
-
     // Create OSTIMER instance
     let ostimer = hal::ostimer::Ostimer::<hal::ostimer::Ostimer0>::new(
         p.OSTIMER0,
