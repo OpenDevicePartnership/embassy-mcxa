@@ -15,8 +15,6 @@ defmt = { version = "1.0", optional = true }
 embassy-embedded-hal = "0.5.0"
 embassy-hal-internal = { version = "0.3.0", features = ["cortex-m", "prio-bits-3"] }
 embassy-sync = "0.7.2"
-embassy-time = "0.5.0"
-embassy-time-driver = "0.2.1"
 embedded-hal-1 = { package = "embedded-hal", version = "1.0" }
 embedded-hal-02 = { package = "embedded-hal", version = "0.2.6", features = ["unproven"] }
 embedded-hal-async = { version = "1.0" }
@@ -28,6 +26,10 @@ mcxa-pac = { git = "https://github.com/OpenDevicePartnership/mcxa-pac", features
 nb = "1.1.0"
 paste = "1.0.15"
 
+# `time` dependencies
+embassy-time = { version = "0.5.0", optional = true }
+embassy-time-driver = { version = "0.2.1", optional = true }
+
 [features]
 default = []
 
@@ -38,3 +40,9 @@ defmt = ["dep:defmt"]
 rt = ["cortex-m-rt/device"]
 
 unstable-pac = []
+
+# Embassy time
+time = [
+    "dep:embassy-time",
+    "dep:embassy-time-driver",
+]
