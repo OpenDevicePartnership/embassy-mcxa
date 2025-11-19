@@ -489,9 +489,6 @@ pub trait Instance: Gate<MrccPeriphConfig = OsTimerConfig> + PeripheralType {
     fn ptr() -> *const Regs;
 }
 
-// Token for OSTIMER0 provided by embassy-hal-internal peripherals macro.
-// pub type Ostimer0 = crate::peripherals::OSTIMER0;
-
 #[cfg(not(feature = "time"))]
 impl Instance for crate::peripherals::OSTIMER0 {
     #[inline(always)]
@@ -499,14 +496,6 @@ impl Instance for crate::peripherals::OSTIMER0 {
         pac::Ostimer0::ptr()
     }
 }
-
-// Also implement Instance for the Peri wrapper type
-// impl Instance for embassy_hal_internal::Peri<'_, crate::peripherals::OSTIMER0> {
-//     #[inline(always)]
-//     fn ptr() -> *const Regs {
-//         pac::Ostimer0::ptr()
-//     }
-// }
 
 #[inline(always)]
 fn bin_to_gray(x: u64) -> u64 {
