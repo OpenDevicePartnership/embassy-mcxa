@@ -2,7 +2,8 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_mcxa::{clkout::{ClockOut, ClockOutPin, ClockOutSel, Config, Div4}, clocks::PoweredClock};
+use embassy_mcxa::clkout::{ClockOut, ClockOutPin, ClockOutSel, Config, Div4};
+use embassy_mcxa::clocks::PoweredClock;
 use embassy_time::Timer;
 use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 

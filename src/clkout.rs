@@ -81,21 +81,20 @@ impl<'a> ClockOut<'a> {
             ClockOutPin::P0_6(peri) => {
                 peri.set_function(Func::Mux12);
                 peri.set_pull(Pull::Disabled);
-            },
+            }
             ClockOutPin::P3_6(peri) => {
                 peri.set_function(Func::Mux1);
                 peri.set_pull(Pull::Disabled);
-            },
+            }
             ClockOutPin::P3_8(peri) => {
                 peri.set_function(Func::Mux12);
                 peri.set_pull(Pull::Disabled);
-            },
+            }
             ClockOutPin::P4_2(peri) => {
                 peri.set_function(Func::Mux1);
                 peri.set_pull(Pull::Disabled);
-            },
+            }
         }
-
 
         let mrcc = unsafe { crate::pac::Mrcc0::steal() };
 
