@@ -10,6 +10,7 @@ use embassy_hal_internal::Peri;
 
 pub use crate::clocks::periph_helpers::Div4;
 use crate::clocks::{with_clocks, ClockError, PoweredClock};
+use crate::gpio::Pull;
 use crate::peripherals::{CLKOUT, P0_6, P3_6, P3_8, P4_2};
 
 /// Selected pin for outputting the CLKOUT signal
@@ -53,7 +54,7 @@ pub struct Config {
 }
 
 impl<'a> ClockOut<'a> {
-    pub fn new(_peri: Peri<'a, CLKOUT>, _pin: ClockOutPin<'a>, cfg: Config) -> Result<Self, ClockError> {
+    pub fn new(_peri: Peri<'a, CLKOUT>, pin: ClockOutPin<'a>, cfg: Config) -> Result<Self, ClockError> {
         // There's no MRCC enable bit, so we check the validity of the clocks here
         use crate::pac::mrcc0::mrcc_clkout_clksel::Mux;
         let res = with_clocks(|c| {
@@ -73,7 +74,29 @@ impl<'a> ClockOut<'a> {
 
         // TODO: Should we check that the frequency is suitably low?
 
-        // All good! Apply requested config.
+        // All good! Apply requested config, starting with the pin.
+        use crate::gpio::SealedPin;
+        use crate::pac::port0::pcr0::Mux as Func;
+        match pin {
+            ClockOutPin::P0_6(peri) => {
+                peri.set_function(Func::Mux12);
+                peri.set_pull(Pull::Disabled);
+            },
+            ClockOutPin::P3_6(peri) => {
+                peri.set_function(Func::Mux1);
+                peri.set_pull(Pull::Disabled);
+            },
+            ClockOutPin::P3_8(peri) => {
+                peri.set_function(Func::Mux12);
+                peri.set_pull(Pull::Disabled);
+            },
+            ClockOutPin::P4_2(peri) => {
+                peri.set_function(Func::Mux1);
+                peri.set_pull(Pull::Disabled);
+            },
+        }
+
+
         let mrcc = unsafe { crate::pac::Mrcc0::steal() };
 
         mrcc.mrcc_clkout_clksel().modify(|_r, w| w.mux().variant(mux));
@@ -93,11 +116,10 @@ impl<'a> ClockOut<'a> {
 
         while mrcc.mrcc_clkout_clkdiv().read().unstab().is_on() {}
 
-        todo!("We need to set up the pin!");
-        // Ok(Self {
-        //     _p: PhantomData,
-        //     freq: freq / cfg.div.into_divisor(),
-        // })
+        Ok(Self {
+            _p: PhantomData,
+            freq: freq / cfg.div.into_divisor(),
+        })
     }
 
     /// Frequency of the clkout pin
