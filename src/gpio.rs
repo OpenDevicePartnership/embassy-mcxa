@@ -102,13 +102,20 @@ pub struct AnyPin {
 
 impl AnyPin {
     /// Create an `AnyPin` from raw components.
-    pub fn new(port: usize, 
-               pin: usize, 
-               gpio: &'static crate::pac::gpio0::RegisterBlock,
-               port_reg: &'static crate::pac::port0::RegisterBlock,
-               pcr_reg: &'static crate::pac::port0::Pcr0
-               ) -> Self {
-        Self { port, pin, gpio, port_reg, pcr_reg }
+    pub fn new(
+        port: usize,
+        pin: usize,
+        gpio: &'static crate::pac::gpio0::RegisterBlock,
+        port_reg: &'static crate::pac::port0::RegisterBlock,
+        pcr_reg: &'static crate::pac::port0::Pcr0,
+    ) -> Self {
+        Self {
+            port,
+            pin,
+            gpio,
+            port_reg,
+            pcr_reg,
+        }
     }
 
     #[inline(always)]
