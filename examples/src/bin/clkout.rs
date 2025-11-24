@@ -2,7 +2,7 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_mcxa::clkout::{ClockOut, ClockOutPin, ClockOutSel, Config, Div4};
+use embassy_mcxa::clkout::{ClockOut, ClockOutSel, Config, Div4};
 use embassy_mcxa::clocks::PoweredClock;
 use embassy_mcxa::gpio::{DriveStrength, SlewRate};
 use embassy_mcxa::{Level, Output};
@@ -34,7 +34,7 @@ async fn main(_spawner: Spawner) {
         // Run Clock Out with the 16K clock
         let _clock_out = ClockOut::new(
             clkout.reborrow(),
-            ClockOutPin::P4_2(pin.reborrow()),
+            pin.reborrow(),
             Config {
                 sel: ClockOutSel::Clk16K,
                 div: Div4::no_div(),
@@ -53,7 +53,7 @@ async fn main(_spawner: Spawner) {
         defmt::info!("4M...");
         let _clock_out = ClockOut::new(
             clkout.reborrow(),
-            ClockOutPin::P4_2(pin.reborrow()),
+            pin.reborrow(),
             Config {
                 sel: ClockOutSel::Fro12M,
                 div: const { Div4::from_divisor(3).unwrap() },

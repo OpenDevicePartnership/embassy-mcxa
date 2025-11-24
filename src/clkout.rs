@@ -10,20 +10,7 @@ use embassy_hal_internal::Peri;
 
 pub use crate::clocks::periph_helpers::Div4;
 use crate::clocks::{with_clocks, ClockError, PoweredClock};
-use crate::gpio::Pull;
-use crate::peripherals::{CLKOUT, P0_6, P3_6, P3_8, P4_2};
-
-/// Selected pin for outputting the CLKOUT signal
-pub enum ClockOutPin<'a> {
-    /// Pin0.6
-    P0_6(Peri<'a, P0_6>), // ?? debug header?
-    /// Pin3.6
-    P3_6(Peri<'a, P3_6>), // camera?
-    /// Pin3.8
-    P3_8(Peri<'a, P3_8>), // arduino header x2?
-    /// Pin4.2
-    P4_2(Peri<'a, P4_2>), // camera, mikrobus
-}
+use crate::peripherals::CLKOUT;
 
 /// A peripheral representing the CLKOUT pseudo-peripheral
 pub struct ClockOut<'a> {
@@ -54,7 +41,7 @@ pub struct Config {
 }
 
 impl<'a> ClockOut<'a> {
-    pub fn new(_peri: Peri<'a, CLKOUT>, pin: ClockOutPin<'a>, cfg: Config) -> Result<Self, ClockError> {
+    pub fn new(_peri: Peri<'a, CLKOUT>, pin: impl sealed::ClockOutPin + 'a, cfg: Config) -> Result<Self, ClockError> {
         // There's no MRCC enable bit, so we check the validity of the clocks here
         use crate::pac::mrcc0::mrcc_clkout_clksel::Mux;
         let res = with_clocks(|c| {
@@ -73,28 +60,9 @@ impl<'a> ClockOut<'a> {
         let (freq, mux) = res?;
 
         // TODO: Should we check that the frequency is suitably low?
-
+        //
         // All good! Apply requested config, starting with the pin.
-        use crate::gpio::SealedPin;
-        use crate::pac::port0::pcr0::Mux as Func;
-        match pin {
-            ClockOutPin::P0_6(peri) => {
-                peri.set_function(Func::Mux12);
-                peri.set_pull(Pull::Disabled);
-            }
-            ClockOutPin::P3_6(peri) => {
-                peri.set_function(Func::Mux1);
-                peri.set_pull(Pull::Disabled);
-            }
-            ClockOutPin::P3_8(peri) => {
-                peri.set_function(Func::Mux12);
-                peri.set_pull(Pull::Disabled);
-            }
-            ClockOutPin::P4_2(peri) => {
-                peri.set_function(Func::Mux1);
-                peri.set_pull(Pull::Disabled);
-            }
-        }
+        pin.mux();
 
         let mrcc = unsafe { crate::pac::Mrcc0::steal() };
 
@@ -127,4 +95,31 @@ impl<'a> ClockOut<'a> {
     pub fn frequency(&self) -> u32 {
         self.freq
     }
+}
+
+mod sealed {
+    use embassy_hal_internal::Peri;
+    use crate::gpio::{Pull, SealedPin};
+
+    /// Sealed marker trait for clockout pins
+    pub trait ClockOutPin {
+        /// Set the given pin to the correct muxing state
+        fn mux(&self);
+    }
+
+    macro_rules! impl_pin {
+        ($pin:ident, $func:ident) => {
+            impl ClockOutPin for Peri<'_, crate::peripherals::$pin> {
+                fn mux(&self) {
+                    self.set_function(crate::pac::port0::pcr0::Mux::$func);
+                    self.set_pull(Pull::Disabled);
+                }
+            }
+        };
+    }
+
+    impl_pin!(P0_6, Mux12);
+    impl_pin!(P3_6, Mux1);
+    impl_pin!(P3_8, Mux12);
+    impl_pin!(P4_2, Mux1);
 }
