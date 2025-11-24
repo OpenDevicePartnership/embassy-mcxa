@@ -10,8 +10,8 @@ use embassy_hal_internal::Peri;
 
 pub use crate::clocks::periph_helpers::Div4;
 use crate::clocks::{with_clocks, ClockError, PoweredClock};
-use crate::peripherals::CLKOUT;
 use crate::pac::mrcc0::mrcc_clkout_clksel::Mux;
+use crate::peripherals::CLKOUT;
 
 /// A peripheral representing the CLKOUT pseudo-peripheral
 pub struct ClockOut<'a> {
@@ -44,7 +44,6 @@ pub struct Config {
     /// Selected power level
     pub level: PoweredClock,
 }
-
 
 impl<'a> ClockOut<'a> {
     /// Create a new ClockOut pin. On success, the clock signal will begin immediately
