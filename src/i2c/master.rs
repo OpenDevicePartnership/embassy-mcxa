@@ -47,6 +47,7 @@ pub struct Config {
     pub speed: Speed,
 }
 
+/// I2C Master Driver.
 pub struct I2c<'d, T: Instance, M: Mode> {
     _peri: Peri<'d, T>,
     _scl: Peri<'d, AnyPin>,
@@ -187,9 +188,15 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
         T::regs().mfsr().read().txcount() == 0
     }
 
+    fn is_rx_fifo_empty(&mut self) -> bool {
+        T::regs().mfsr().read().rxcount() == 0
+    }
+
     fn status(&mut self) -> Result<()> {
         // Wait for TxFIFO to be drained
-        while !self.is_tx_fifo_empty() {}
+        while !self.is_tx_fifo_empty() {
+            core::hint::spin_loop()
+        }
 
         let msr = T::regs().msr().read();
 
@@ -225,7 +232,9 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
         }
 
         // Wait until we have space in the TxFIFO
-        while self.is_tx_fifo_full() {}
+        while self.is_tx_fifo_full() {
+            core::hint::spin_loop()
+        }
 
         let addr_rw = address << 1 | if read { 1 } else { 0 };
         self.send_cmd(if self.is_hs { Cmd::StartHs } else { Cmd::Start }, addr_rw);
@@ -236,7 +245,9 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
     fn stop(&mut self) -> Result<()> {
         // Wait until we have space in the TxFIFO
-        while self.is_tx_fifo_full() {}
+        while self.is_tx_fifo_full() {
+            core::hint::spin_loop()
+        }
 
         self.send_cmd(Cmd::Stop, 0);
         self.status()
@@ -249,17 +260,26 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
             return Err(Error::InvalidReadBufferLength);
         }
 
-        // Wait until we have space in the TxFIFO
-        while self.is_tx_fifo_full() {}
+        for chunk in read.chunks_mut(256) {
+            // Wait until we have space in the TxFIFO
+            while self.is_tx_fifo_full() {
+                core::hint::spin_loop()
+            }
 
-        self.send_cmd(Cmd::Receive, (read.len() - 1) as u8);
+            self.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
 
-        for byte in read.iter_mut() {
-            *byte = T::regs().mrdr().read().data().bits();
-        }
+            // Wait until there's data in the RxFIFO
+            while self.is_rx_fifo_empty() {
+                core::hint::spin_loop()
+            }
 
-        if send_stop {
-            self.stop()?;
+            for byte in chunk.iter_mut() {
+                *byte = T::regs().mrdr().read().data().bits();
+            }
+
+            if send_stop {
+                self.stop()?;
+            }
         }
 
         Ok(())
@@ -285,7 +305,9 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
         for byte in write {
             // Wait until we have space in the TxFIFO
-            while self.is_tx_fifo_full() {}
+            while self.is_tx_fifo_full() {
+                core::hint::spin_loop()
+            }
 
             self.send_cmd(Cmd::Transmit, *byte);
         }
