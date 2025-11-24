@@ -48,7 +48,11 @@ pub struct Config {
 impl<'a> ClockOut<'a> {
     /// Create a new ClockOut pin. On success, the clock signal will begin immediately
     /// on the given pin.
-    pub fn new(_peri: Peri<'a, CLKOUT>, pin: impl sealed::ClockOutPin + 'a, cfg: Config) -> Result<Self, ClockError> {
+    pub fn new(
+        _peri: Peri<'a, CLKOUT>,
+        pin: Peri<'a, impl sealed::ClockOutPin>,
+        cfg: Config,
+    ) -> Result<Self, ClockError> {
         // There's no MRCC enable bit, so we check the validity of the clocks here
         //
         // TODO: Should we check that the frequency is suitably low?
@@ -137,19 +141,19 @@ fn disable_clkout() {
 }
 
 mod sealed {
-    use embassy_hal_internal::Peri;
+    use embassy_hal_internal::PeripheralType;
 
     use crate::gpio::{Pull, SealedPin};
 
     /// Sealed marker trait for clockout pins
-    pub trait ClockOutPin {
+    pub trait ClockOutPin: PeripheralType {
         /// Set the given pin to the correct muxing state
         fn mux(&self);
     }
 
     macro_rules! impl_pin {
         ($pin:ident, $func:ident) => {
-            impl ClockOutPin for Peri<'_, crate::peripherals::$pin> {
+            impl ClockOutPin for crate::peripherals::$pin {
                 fn mux(&self) {
                     self.set_function(crate::pac::port0::pcr0::Mux::$func);
                     self.set_pull(Pull::Disabled);
