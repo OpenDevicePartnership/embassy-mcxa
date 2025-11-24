@@ -2,7 +2,7 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_mcxa::{clkout::{ClockOut, ClockOutPin, ClockOutSel, Config, Div4}, clocks::PoweredClock};
+use embassy_mcxa::{Level, Output, clkout::{ClockOut, ClockOutPin, ClockOutSel, Config, Div4}, clocks::PoweredClock, gpio::{DriveStrength, SlewRate}};
 use embassy_time::Timer;
 use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
@@ -14,6 +14,17 @@ async fn main(_spawner: Spawner) {
     let mut clkout = p.CLKOUT;
 
     loop {
+        let mut output = Output::new(
+            pin.reborrow(),
+            Level::Low,
+            DriveStrength::Normal,
+            SlewRate::Slow,
+        );
+        Timer::after_millis(500).await;
+        output.set_high();
+        Timer::after_millis(400).await;
+        output.set_low();
+
         defmt::info!("16k...");
         // Run Clock Out with the 16K clock
         let _clock_out = ClockOut::new(

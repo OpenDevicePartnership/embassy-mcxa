@@ -788,7 +788,7 @@ impl ClockOperator<'_> {
                 w
             });
             // Then unhalt it, and reset it
-            self.syscon.frolfdiv().write(|w| {
+            self.syscon.frolfdiv().modify(|_r, w| {
                 w.halt().run();
                 w.reset().released();
                 w
