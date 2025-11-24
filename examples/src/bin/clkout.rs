@@ -24,10 +24,9 @@ async fn main(_spawner: Spawner) {
         defmt::info!("Set High...");
         output.set_high();
         Timer::after_millis(400).await;
-        output.set_low();
 
         defmt::info!("Set Low...");
-        let _output = Output::new(pin.reborrow(), Level::Low, DriveStrength::Normal, SlewRate::Slow);
+        output.set_low();
         Timer::after_millis(500).await;
 
         defmt::info!("16k...");
@@ -46,6 +45,8 @@ async fn main(_spawner: Spawner) {
         Timer::after_millis(3000).await;
 
         defmt::info!("Set Low...");
+        drop(_clock_out);
+
         let _output = Output::new(pin.reborrow(), Level::Low, DriveStrength::Normal, SlewRate::Slow);
         Timer::after_millis(500).await;
 
