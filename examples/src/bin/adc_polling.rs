@@ -4,7 +4,7 @@
 use core::fmt::Write;
 
 use embassy_executor::Spawner;
-use embassy_mcxa_examples::{init_adc_pins, init_uart2_pins};
+use embassy_mcxa_examples::init_adc_pins;
 use hal::adc::{ConvResult, LpadcConfig, TriggerPriorityPolicy};
 use hal::clocks::periph_helpers::{AdcClockSel, Div4};
 use hal::clocks::PoweredClock;
@@ -32,7 +32,6 @@ async fn main(_spawner: Spawner) {
 
     // Create UART instance using LPUART2 with P2_2 as TX and P2_3 as RX
     unsafe {
-        init_uart2_pins();
         init_adc_pins();
     }
     let mut uart = Lpuart::new_blocking(

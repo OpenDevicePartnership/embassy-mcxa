@@ -2,13 +2,12 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_mcxa as hal;
 use embassy_mcxa::interrupt::typelevel::Handler;
 use embassy_mcxa::lpuart::buffered::BufferedLpuart;
 use embassy_mcxa::lpuart::Config;
 use embassy_mcxa::{bind_interrupts, lpuart};
-use embassy_mcxa_examples::init_uart2_pins;
 use embedded_io_async::{Read, Write};
+use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
 // Bind OS_EVENT for timers plus LPUART2 IRQ for the buffered driver
 bind_interrupts!(struct Irqs {
@@ -30,10 +29,6 @@ async fn main(_spawner: Spawner) {
 
     // Configure NVIC for LPUART2
     hal::interrupt::LPUART2.configure_for_uart(hal::interrupt::Priority::P3);
-
-    unsafe {
-        init_uart2_pins();
-    }
 
     // UART configuration (enable both TX and RX)
     let config = Config {
