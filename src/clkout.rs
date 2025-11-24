@@ -11,6 +11,7 @@ use embassy_hal_internal::Peri;
 pub use crate::clocks::periph_helpers::Div4;
 use crate::clocks::{with_clocks, ClockError, PoweredClock};
 use crate::peripherals::CLKOUT;
+use crate::pac::mrcc0::mrcc_clkout_clksel::Mux;
 
 /// A peripheral representing the CLKOUT pseudo-peripheral
 pub struct ClockOut<'a> {
@@ -34,15 +35,20 @@ pub enum ClockOutSel {
     SlowClk,
 }
 
+/// Configuration for the ClockOut
 pub struct Config {
+    /// Selected Source Clock
     pub sel: ClockOutSel,
+    /// Selected division level
     pub div: Div4,
+    /// Selected power level
     pub level: PoweredClock,
 }
 
-use crate::pac::mrcc0::mrcc_clkout_clksel::Mux;
 
 impl<'a> ClockOut<'a> {
+    /// Create a new ClockOut pin. On success, the clock signal will begin immediately
+    /// on the given pin.
     pub fn new(_peri: Peri<'a, CLKOUT>, pin: impl sealed::ClockOutPin + 'a, cfg: Config) -> Result<Self, ClockError> {
         // There's no MRCC enable bit, so we check the validity of the clocks here
         //
