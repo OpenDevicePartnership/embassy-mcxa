@@ -40,7 +40,8 @@ async fn main(_spawner: Spawner) {
                 div: Div4::no_div(),
                 level: PoweredClock::NormalEnabledDeepSleepDisabled,
             },
-        ).unwrap();
+        )
+        .unwrap();
 
         Timer::after_millis(3000).await;
 
@@ -58,7 +59,8 @@ async fn main(_spawner: Spawner) {
                 div: const { Div4::from_divisor(3).unwrap() },
                 level: PoweredClock::NormalEnabledDeepSleepDisabled,
             },
-        ).unwrap();
+        )
+        .unwrap();
 
         // Let it run for 3 seconds...
         Timer::after_millis(3000).await;
