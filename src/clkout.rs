@@ -98,17 +98,18 @@ impl<'a> ClockOut<'a> {
 
         let mrcc = unsafe { crate::pac::Mrcc0::steal() };
 
-        mrcc.mrcc_clkout_clksel().modify(|_r, w| w.mux().variant(mux));
+        mrcc.mrcc_clkout_clksel().write(|w| w.mux().variant(mux));
 
         // Set up clkdiv
-        mrcc.mrcc_clkout_clkdiv().modify(|_r, w| {
-            w.halt().on();
-            w.reset().on();
+        mrcc.mrcc_clkout_clkdiv().write(|w| {
+            w.halt().set_bit();
+            w.reset().set_bit();
+            unsafe { w.div().bits(cfg.div.into_bits()) };
             w
         });
-        mrcc.mrcc_clkout_clkdiv().modify(|_r, w| {
-            w.halt().off();
-            w.reset().off();
+        mrcc.mrcc_clkout_clkdiv().write(|w| {
+            w.halt().clear_bit();
+            w.reset().clear_bit();
             unsafe { w.div().bits(cfg.div.into_bits()) };
             w
         });

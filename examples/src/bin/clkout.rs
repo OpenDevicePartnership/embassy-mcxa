@@ -2,7 +2,10 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_mcxa::{Level, Output, clkout::{ClockOut, ClockOutPin, ClockOutSel, Config, Div4}, clocks::PoweredClock, gpio::{DriveStrength, SlewRate}};
+use embassy_mcxa::clkout::{ClockOut, ClockOutPin, ClockOutSel, Config, Div4};
+use embassy_mcxa::clocks::PoweredClock;
+use embassy_mcxa::gpio::{DriveStrength, SlewRate};
+use embassy_mcxa::{Level, Output};
 use embassy_time::Timer;
 use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
@@ -14,16 +17,18 @@ async fn main(_spawner: Spawner) {
     let mut clkout = p.CLKOUT;
 
     loop {
-        let mut output = Output::new(
-            pin.reborrow(),
-            Level::Low,
-            DriveStrength::Normal,
-            SlewRate::Slow,
-        );
+        defmt::info!("Set Low...");
+        let mut output = Output::new(pin.reborrow(), Level::Low, DriveStrength::Normal, SlewRate::Slow);
         Timer::after_millis(500).await;
+
+        defmt::info!("Set High...");
         output.set_high();
         Timer::after_millis(400).await;
         output.set_low();
+
+        defmt::info!("Set Low...");
+        let _output = Output::new(pin.reborrow(), Level::Low, DriveStrength::Normal, SlewRate::Slow);
+        Timer::after_millis(500).await;
 
         defmt::info!("16k...");
         // Run Clock Out with the 16K clock
@@ -35,10 +40,13 @@ async fn main(_spawner: Spawner) {
                 div: Div4::no_div(),
                 level: PoweredClock::NormalEnabledDeepSleepDisabled,
             },
-        );
+        ).unwrap();
 
-        // Let it run for 3 seconds...
         Timer::after_millis(3000).await;
+
+        defmt::info!("Set Low...");
+        let _output = Output::new(pin.reborrow(), Level::Low, DriveStrength::Normal, SlewRate::Slow);
+        Timer::after_millis(500).await;
 
         // Run Clock Out with the 12M clock, divided by 3
         defmt::info!("4M...");
@@ -50,7 +58,7 @@ async fn main(_spawner: Spawner) {
                 div: const { Div4::from_divisor(3).unwrap() },
                 level: PoweredClock::NormalEnabledDeepSleepDisabled,
             },
-        );
+        ).unwrap();
 
         // Let it run for 3 seconds...
         Timer::after_millis(3000).await;
