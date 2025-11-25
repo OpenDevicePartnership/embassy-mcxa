@@ -22,7 +22,7 @@ embedded-hal-nb = { version = "1.0" }
 embedded-io = "0.6"
 embedded-io-async = { version = "0.6.1" }
 heapless = "0.8"
-mcxa-pac = { git = "https://github.com/OpenDevicePartnership/mcxa-pac", features = ["rt", "critical-section"], version = "0.1.0" }
+mcxa-pac = { git = "https://github.com/jamesmunns/mcxa-pac", features = ["rt", "critical-section"], version = "0.1.0", rev = "74dae9662b6bdd6b41ffef66c7ab10f49d929619" }
 nb = "1.1.0"
 paste = "1.0.15"
 
