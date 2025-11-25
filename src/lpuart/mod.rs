@@ -436,7 +436,6 @@ impl_rts_pin!(LPUART0, P0_0, Mux2);
 impl_rts_pin!(LPUART0, P0_22, Mux3);
 impl_rts_pin!(LPUART0, P2_2, Mux2);
 
-
 // LPUART 1
 impl_tx_pin!(LPUART1, P1_9, Mux2);
 impl_tx_pin!(LPUART1, P2_13, Mux3);
