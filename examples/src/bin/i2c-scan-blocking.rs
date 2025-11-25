@@ -5,7 +5,7 @@ use embassy_executor::Spawner;
 use embassy_time::Timer;
 use hal::clocks::config::Div8;
 use hal::config::Config;
-use hal::i2c::master::{self, I2c, Speed};
+use hal::i2c::controller::{self, I2c, Speed};
 use {defmt_rtt as _, embassy_mcxa as hal, panic_probe as _};
 
 #[embassy_executor::main]
@@ -17,7 +17,7 @@ async fn main(_spawner: Spawner) {
 
     defmt::info!("I2C example");
 
-    let mut config = master::Config::default();
+    let mut config = controller::Config::default();
     config.speed = Speed::Standard;
     let mut i2c = I2c::new_blocking(p.LPI2C3, p.P3_27, p.P3_28, config).unwrap();
 

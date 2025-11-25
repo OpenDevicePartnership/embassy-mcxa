@@ -1,4 +1,4 @@
-//! LPI2C master driver
+//! LPI2C controller driver
 
 use core::marker::PhantomData;
 
@@ -39,7 +39,14 @@ impl From<Speed> for (u8, u8, u8, u8) {
     }
 }
 
-/// I2C master configuration
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+enum SendStop {
+    No,
+    Yes,
+}
+
+/// I2C controller configuration
 #[derive(Clone, Copy, Default)]
 #[non_exhaustive]
 pub struct Config {
@@ -47,7 +54,7 @@ pub struct Config {
     pub speed: Speed,
 }
 
-/// I2C Master Driver.
+/// I2C Controller Driver.
 pub struct I2c<'d, T: Instance, M: Mode> {
     _peri: Peri<'d, T>,
     _scl: Peri<'d, AnyPin>,
@@ -57,7 +64,7 @@ pub struct I2c<'d, T: Instance, M: Mode> {
 }
 
 impl<'d, T: Instance> I2c<'d, T, Blocking> {
-    /// Create a new blocking instance of the I2C Master bus driver.
+    /// Create a new blocking instance of the I2C Controller bus driver.
     pub fn new_blocking(
         peri: Peri<'d, T>,
         scl: Peri<'d, impl SclPin<T>>,
@@ -105,7 +112,7 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
     }
 
     fn set_config(config: &Config) -> Result<()> {
-        // Disable the master.
+        // Disable the controller.
         critical_section::with(|_| T::regs().mcr().modify(|_, w| w.men().disabled()));
 
         // Soft-reset the controller, read and write FIFOs.
@@ -123,7 +130,6 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
         let (clklo, clkhi, sethold, datavd) = config.speed.into();
 
-        // Configure MCCR0 and MCCR1
         critical_section::with(|_| {
             T::regs().mccr0().modify(|_, w| unsafe {
                 w.clklo()
@@ -137,7 +143,7 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
             })
         });
 
-        // Enable the master.
+        // Enable the controller.
         critical_section::with(|_| T::regs().mcr().modify(|_, w| w.men().enabled()));
 
         // Clear all flags
@@ -169,12 +175,12 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
             Speed::Standard | Speed::Fast | Speed::FastPlus => (
                 PoweredClock::NormalEnabledDeepSleepDisabled,
                 Lpi2cClockSel::FroLfDiv,
-                const { Div4::from_divisor(1).unwrap() },
+                const { Div4::no_div() },
             ),
             Speed::UltraFast => (
                 PoweredClock::NormalEnabledDeepSleepDisabled,
                 Lpi2cClockSel::FroHfDiv,
-                const { Div4::from_divisor(1).unwrap() },
+                const { Div4::no_div() },
             ),
         }
     }
@@ -194,17 +200,33 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
     fn status(&mut self) -> Result<()> {
         // Wait for TxFIFO to be drained
-        while !self.is_tx_fifo_empty() {
-            core::hint::spin_loop()
-        }
+        while !self.is_tx_fifo_empty() {}
 
         let msr = T::regs().msr().read();
+        T::regs().msr().write(|w| {
+            w.epf()
+                .clear_bit_by_one()
+                .sdf()
+                .clear_bit_by_one()
+                .ndf()
+                .clear_bit_by_one()
+                .alf()
+                .clear_bit_by_one()
+                .fef()
+                .clear_bit_by_one()
+                .fef()
+                .clear_bit_by_one()
+                .pltf()
+                .clear_bit_by_one()
+                .dmf()
+                .clear_bit_by_one()
+                .stf()
+                .clear_bit_by_one()
+        });
 
         if msr.ndf().bit_is_set() {
-            T::regs().msr().write(|w| w.ndf().clear_bit_by_one());
             Err(Error::AddressNack)
         } else if msr.alf().bit_is_set() {
-            T::regs().msr().write(|w| w.alf().clear_bit_by_one());
             Err(Error::ArbitrationLoss)
         } else {
             Ok(())
@@ -232,9 +254,7 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
         }
 
         // Wait until we have space in the TxFIFO
-        while self.is_tx_fifo_full() {
-            core::hint::spin_loop()
-        }
+        while self.is_tx_fifo_full() {}
 
         let addr_rw = address << 1 | if read { 1 } else { 0 };
         self.send_cmd(if self.is_hs { Cmd::StartHs } else { Cmd::Start }, addr_rw);
@@ -245,15 +265,13 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
     fn stop(&mut self) -> Result<()> {
         // Wait until we have space in the TxFIFO
-        while self.is_tx_fifo_full() {
-            core::hint::spin_loop()
-        }
+        while self.is_tx_fifo_full() {}
 
         self.send_cmd(Cmd::Stop, 0);
         self.status()
     }
 
-    fn blocking_read_internal(&mut self, address: u8, read: &mut [u8], send_stop: bool) -> Result<()> {
+    fn blocking_read_internal(&mut self, address: u8, read: &mut [u8], send_stop: SendStop) -> Result<()> {
         self.start(address, true)?;
 
         if read.is_empty() {
@@ -262,22 +280,18 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
         for chunk in read.chunks_mut(256) {
             // Wait until we have space in the TxFIFO
-            while self.is_tx_fifo_full() {
-                core::hint::spin_loop()
-            }
+            while self.is_tx_fifo_full() {}
 
             self.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
 
-            // Wait until there's data in the RxFIFO
-            while self.is_rx_fifo_empty() {
-                core::hint::spin_loop()
-            }
-
             for byte in chunk.iter_mut() {
+                // Wait until there's data in the RxFIFO
+                while self.is_rx_fifo_empty() {}
+
                 *byte = T::regs().mrdr().read().data().bits();
             }
 
-            if send_stop {
+            if send_stop == SendStop::Yes {
                 self.stop()?;
             }
         }
@@ -285,7 +299,7 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
         Ok(())
     }
 
-    fn blocking_write_internal(&mut self, address: u8, write: &[u8], send_stop: bool) -> Result<()> {
+    fn blocking_write_internal(&mut self, address: u8, write: &[u8], send_stop: SendStop) -> Result<()> {
         self.start(address, false)?;
 
         // Usually, embassy HALs error out with an empty write,
@@ -305,14 +319,12 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
         for byte in write {
             // Wait until we have space in the TxFIFO
-            while self.is_tx_fifo_full() {
-                core::hint::spin_loop()
-            }
+            while self.is_tx_fifo_full() {}
 
             self.send_cmd(Cmd::Transmit, *byte);
         }
 
-        if send_stop {
+        if send_stop == SendStop::Yes {
             self.stop()?;
         }
 
@@ -323,19 +335,19 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
     /// Read from address into buffer blocking caller until done.
     pub fn blocking_read(&mut self, address: u8, read: &mut [u8]) -> Result<()> {
-        self.blocking_read_internal(address, read, true)
+        self.blocking_read_internal(address, read, SendStop::Yes)
         // Automatic Stop
     }
 
     /// Write to address from buffer blocking caller until done.
     pub fn blocking_write(&mut self, address: u8, write: &[u8]) -> Result<()> {
-        self.blocking_write_internal(address, write, true)
+        self.blocking_write_internal(address, write, SendStop::Yes)
     }
 
     /// Write to address from bytes and read from address into buffer blocking caller until done.
     pub fn blocking_write_read(&mut self, address: u8, write: &[u8], read: &mut [u8]) -> Result<()> {
-        self.blocking_write_internal(address, write, false)?;
-        self.blocking_read_internal(address, read, true)
+        self.blocking_write_internal(address, write, SendStop::No)?;
+        self.blocking_read_internal(address, read, SendStop::Yes)
     }
 }
 
@@ -367,18 +379,29 @@ impl<'d, T: Instance, M: Mode> embedded_hal_02::blocking::i2c::Transactional for
     type Error = Error;
 
     fn exec(&mut self, address: u8, operations: &mut [embedded_hal_02::blocking::i2c::Operation<'_>]) -> Result<()> {
-        for i in 0..operations.len() {
-            let last = i == operations.len() - 1;
-            match &mut operations[i] {
-                embedded_hal_02::blocking::i2c::Operation::Read(buf) => {
-                    self.blocking_read_internal(address, buf, last)?
-                }
-                embedded_hal_02::blocking::i2c::Operation::Write(buf) => {
-                    self.blocking_write_internal(address, buf, last)?
+        if let Some((last, rest)) = operations.split_last_mut() {
+            for op in rest {
+                match op {
+                    embedded_hal_02::blocking::i2c::Operation::Read(buf) => {
+                        self.blocking_read_internal(address, buf, SendStop::No)?
+                    }
+                    embedded_hal_02::blocking::i2c::Operation::Write(buf) => {
+                        self.blocking_write_internal(address, buf, SendStop::No)?
+                    }
                 }
             }
+
+            match last {
+                embedded_hal_02::blocking::i2c::Operation::Read(buf) => {
+                    self.blocking_read_internal(address, buf, SendStop::Yes)
+                }
+                embedded_hal_02::blocking::i2c::Operation::Write(buf) => {
+                    self.blocking_write_internal(address, buf, SendStop::Yes)
+                }
+            }
+        } else {
+            Ok(())
         }
-        Ok(())
     }
 }
 
@@ -400,14 +423,25 @@ impl<'d, T: Instance, M: Mode> embedded_hal_1::i2c::ErrorType for I2c<'d, T, M> 
 
 impl<'d, T: Instance, M: Mode> embedded_hal_1::i2c::I2c for I2c<'d, T, M> {
     fn transaction(&mut self, address: u8, operations: &mut [embedded_hal_1::i2c::Operation<'_>]) -> Result<()> {
-        for i in 0..operations.len() {
-            let last = i == operations.len() - 1;
-            match &mut operations[i] {
-                embedded_hal_1::i2c::Operation::Read(buf) => self.blocking_read_internal(address, buf, last)?,
-                embedded_hal_1::i2c::Operation::Write(buf) => self.blocking_write_internal(address, buf, last)?,
+        if let Some((last, rest)) = operations.split_last_mut() {
+            for op in rest {
+                match op {
+                    embedded_hal_1::i2c::Operation::Read(buf) => {
+                        self.blocking_read_internal(address, buf, SendStop::No)?
+                    }
+                    embedded_hal_1::i2c::Operation::Write(buf) => {
+                        self.blocking_write_internal(address, buf, SendStop::No)?
+                    }
+                }
             }
+
+            match last {
+                embedded_hal_1::i2c::Operation::Read(buf) => self.blocking_read_internal(address, buf, SendStop::Yes),
+                embedded_hal_1::i2c::Operation::Write(buf) => self.blocking_write_internal(address, buf, SendStop::Yes),
+            }
+        } else {
+            Ok(())
         }
-        Ok(())
     }
 }
 

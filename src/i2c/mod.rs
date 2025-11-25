@@ -14,7 +14,7 @@ use crate::{interrupt, pac};
 /// Shorthand for `Result<T>`.
 pub type Result<T> = core::result::Result<T, Error>;
 
-pub mod master;
+pub mod controller;
 
 /// Error information type
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -49,9 +49,9 @@ impl<T: Instance> interrupt::typelevel::Handler<T::Interrupt> for InterruptHandl
     unsafe fn on_interrupt() {
         let waker = T::waker();
 
-        // TODO: implement interrupt handler.
-
         waker.wake();
+
+        todo!()
     }
 }
 
