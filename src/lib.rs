@@ -18,7 +18,6 @@ pub mod lpuart;
 pub mod ostimer;
 pub mod rtc;
 
-#[cfg(feature = "rt")]
 pub use crate::pac::NVIC_PRIO_BITS;
 
 #[rustfmt::skip]
