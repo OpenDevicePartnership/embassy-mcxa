@@ -157,6 +157,92 @@ mod asynch {
             self.wait_for_inner(crate::pac::gpio0::icr::Irqc::Irqc11)
         }
     }
+
+    impl<'d> Input<'d> {
+        /// Wait until the pin is high. If it is already high, return immediately.
+        #[inline]
+        pub fn wait_for_high(&mut self) -> impl Future<Output = ()> + use<'_, 'd> {
+            self.flex.wait_for_high()
+        }
+
+        /// Wait until the pin is low. If it is already low, return immediately.
+        #[inline]
+        pub fn wait_for_low(&mut self) -> impl Future<Output = ()> + use<'_, 'd> {
+            self.flex.wait_for_low()
+        }
+
+        /// Wait for the pin to undergo a transition from low to high.
+        #[inline]
+        pub fn wait_for_rising_edge(&mut self) -> impl Future<Output = ()> + use<'_, 'd> {
+            self.flex.wait_for_rising_edge()
+        }
+
+        /// Wait for the pin to undergo a transition from high to low.
+        #[inline]
+        pub fn wait_for_falling_edge(&mut self) -> impl Future<Output = ()> + use<'_, 'd> {
+            self.flex.wait_for_falling_edge()
+        }
+
+        /// Wait for the pin to undergo any transition, i.e low to high OR high to low.
+        #[inline]
+        pub fn wait_for_any_edge(&mut self) -> impl Future<Output = ()> + use<'_, 'd> {
+            self.flex.wait_for_any_edge()
+        }
+    }
+
+    impl embedded_hal_async::digital::Wait for Input<'_> {
+        async fn wait_for_high(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_high().await;
+            Ok(())
+        }
+
+        async fn wait_for_low(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_low().await;
+            Ok(())
+        }
+
+        async fn wait_for_rising_edge(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_rising_edge().await;
+            Ok(())
+        }
+
+        async fn wait_for_falling_edge(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_falling_edge().await;
+            Ok(())
+        }
+
+        async fn wait_for_any_edge(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_any_edge().await;
+            Ok(())
+        }
+    }
+
+    impl embedded_hal_async::digital::Wait for Flex<'_> {
+        async fn wait_for_high(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_high().await;
+            Ok(())
+        }
+
+        async fn wait_for_low(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_low().await;
+            Ok(())
+        }
+
+        async fn wait_for_rising_edge(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_rising_edge().await;
+            Ok(())
+        }
+
+        async fn wait_for_falling_edge(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_falling_edge().await;
+            Ok(())
+        }
+
+        async fn wait_for_any_edge(&mut self) -> Result<(), Self::Error> {
+            self.wait_for_any_edge().await;
+            Ok(())
+        }
+    }
 }
 
 #[cfg(feature = "rt")]
@@ -860,36 +946,6 @@ impl<'d> Input<'d> {
     pub fn get_level(&self) -> Level {
         self.flex.get_level()
     }
-
-    /// Wait until the pin is high. If it is already high, return immediately.
-    #[inline]
-    pub async fn wait_for_high(&mut self) {
-        self.flex.wait_for_high().await;
-    }
-
-    /// Wait until the pin is low. If it is already low, return immediately.
-    #[inline]
-    pub async fn wait_for_low(&mut self) {
-        self.flex.wait_for_low().await;
-    }
-
-    /// Wait for the pin to undergo a transition from low to high.
-    #[inline]
-    pub async fn wait_for_rising_edge(&mut self) {
-        self.flex.wait_for_rising_edge().await;
-    }
-
-    /// Wait for the pin to undergo a transition from high to low.
-    #[inline]
-    pub async fn wait_for_falling_edge(&mut self) {
-        self.flex.wait_for_falling_edge().await;
-    }
-
-    /// Wait for the pin to undergo any transition, i.e low to high OR high to low.
-    #[inline]
-    pub async fn wait_for_any_edge(&mut self) {
-        self.flex.wait_for_any_edge().await;
-    }
 }
 
 // Both embedded_hal 0.2 and 1.0 must be supported by embassy HALs.
@@ -1008,59 +1064,5 @@ impl embedded_hal_1::digital::StatefulOutputPin for Flex<'_> {
     #[inline]
     fn is_set_low(&mut self) -> Result<bool, Self::Error> {
         Ok((*self).is_set_low())
-    }
-}
-
-impl embedded_hal_async::digital::Wait for Input<'_> {
-    async fn wait_for_high(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_high().await;
-        Ok(())
-    }
-
-    async fn wait_for_low(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_low().await;
-        Ok(())
-    }
-
-    async fn wait_for_rising_edge(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_rising_edge().await;
-        Ok(())
-    }
-
-    async fn wait_for_falling_edge(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_falling_edge().await;
-        Ok(())
-    }
-
-    async fn wait_for_any_edge(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_any_edge().await;
-        Ok(())
-    }
-}
-
-impl embedded_hal_async::digital::Wait for Flex<'_> {
-    async fn wait_for_high(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_high().await;
-        Ok(())
-    }
-
-    async fn wait_for_low(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_low().await;
-        Ok(())
-    }
-
-    async fn wait_for_rising_edge(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_rising_edge().await;
-        Ok(())
-    }
-
-    async fn wait_for_falling_edge(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_falling_edge().await;
-        Ok(())
-    }
-
-    async fn wait_for_any_edge(&mut self) -> Result<(), Self::Error> {
-        self.wait_for_any_edge().await;
-        Ok(())
     }
 }
