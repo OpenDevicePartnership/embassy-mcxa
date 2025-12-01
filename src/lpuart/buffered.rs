@@ -74,38 +74,41 @@ pub struct BufferedLpuartRx<'a> {
 // ============================================================================
 
 impl<'a> BufferedLpuart<'a> {
-    /// Internal helper that returns optional TX/RX components based on pins provided
-    fn new_inner<T: Instance>(
-        _inner: Peri<'a, T>,
-        tx_pin: Option<Peri<'a, AnyPin>>,
-        rx_pin: Option<Peri<'a, AnyPin>>,
-        rts_pin: Option<Peri<'a, AnyPin>>,
-        cts_pin: Option<Peri<'a, AnyPin>>,
+    /// Common initialization logic
+    fn init_common<T: Instance>(
+        _inner: &Peri<'a, T>,
         tx_buffer: Option<&'a mut [u8]>,
         rx_buffer: Option<&'a mut [u8]>,
-        config: Config,
-    ) -> Result<(Option<BufferedLpuartTx<'a>>, Option<BufferedLpuartRx<'a>>)> {
+        config: &Config,
+        enable_tx: bool,
+        enable_rx: bool,
+        enable_rts: bool,
+        enable_cts: bool,
+    ) -> Result<&'static State> {
         let state = T::buffered_state();
 
-        // Check if already initialized
         if state.initialized.load(Ordering::Relaxed) {
             return Err(Error::InvalidArgument);
         }
 
         // Initialize buffers
         if let Some(tx_buffer) = tx_buffer {
-            assert!(!tx_buffer.is_empty());
-            unsafe { state.tx_buf.init(tx_buffer.as_mut_ptr(), tx_buffer.len()) }
+            if tx_buffer.is_empty() {
+                return Err(Error::InvalidArgument);
+            }
+            unsafe { state.tx_buf.init(tx_buffer.as_mut_ptr(), tx_buffer.len()) };
         }
 
         if let Some(rx_buffer) = rx_buffer {
-            assert!(!rx_buffer.is_empty());
-            unsafe { state.rx_buf.init(rx_buffer.as_mut_ptr(), rx_buffer.len()) }
+            if rx_buffer.is_empty() {
+                return Err(Error::InvalidArgument);
+            }
+            unsafe { state.rx_buf.init(rx_buffer.as_mut_ptr(), rx_buffer.len()) };
         }
 
         state.initialized.store(true, Ordering::Relaxed);
 
-        // Enable clocks
+        // Enable clocks and initialize hardware
         let conf = LpuartConfig {
             power: config.power,
             source: config.source,
@@ -114,36 +117,60 @@ impl<'a> BufferedLpuart<'a> {
         };
         let clock_freq = unsafe { enable_and_reset::<T>(&conf).map_err(Error::ClockSetup)? };
 
-        // Common initialization
-        Self::init(
+        Self::init_hardware(
             T::info().regs,
-            config,
+            *config,
             clock_freq,
-            tx_pin.is_some(),
-            rx_pin.is_some(),
+            enable_tx,
+            enable_rx,
+            enable_rts,
+            enable_cts,
+        )?;
+
+        Ok(state)
+    }
+
+    /// Helper for full-duplex initialization
+    fn new_inner<T: Instance>(
+        inner: Peri<'a, T>,
+        tx_pin: Peri<'a, AnyPin>,
+        rx_pin: Peri<'a, AnyPin>,
+        rts_pin: Option<Peri<'a, AnyPin>>,
+        cts_pin: Option<Peri<'a, AnyPin>>,
+        tx_buffer: &'a mut [u8],
+        rx_buffer: &'a mut [u8],
+        config: Config,
+    ) -> Result<(BufferedLpuartTx<'a>, BufferedLpuartRx<'a>)> {
+        let state = Self::init_common::<T>(
+            &inner,
+            Some(tx_buffer),
+            Some(rx_buffer),
+            &config,
+            true,
+            true,
             rts_pin.is_some(),
             cts_pin.is_some(),
         )?;
 
-        let tx = tx_pin.map(|pin| BufferedLpuartTx {
+        let tx = BufferedLpuartTx {
             info: T::info(),
             state,
-            _tx_pin: pin,
+            _tx_pin: tx_pin,
             _cts_pin: cts_pin,
-        });
+        };
 
-        let rx = rx_pin.map(|pin| BufferedLpuartRx {
+        let rx = BufferedLpuartRx {
             info: T::info(),
             state,
-            _rx_pin: pin,
+            _rx_pin: rx_pin,
             _rts_pin: rts_pin,
-        });
+        };
 
         Ok((tx, rx))
     }
 
     /// Common hardware initialization logic
-    fn init(
+    fn init_hardware(
         regs: &'static mcxa_pac::lpuart0::RegisterBlock,
         config: Config,
         clock_freq: u32,
@@ -200,19 +227,16 @@ impl<'a> BufferedLpuart<'a> {
 
         let (tx, rx) = Self::new_inner::<T>(
             inner,
-            Some(tx_pin.into()),
-            Some(rx_pin.into()),
+            tx_pin.into(),
+            rx_pin.into(),
             None,
             None,
-            Some(tx_buffer),
-            Some(rx_buffer),
+            tx_buffer,
+            rx_buffer,
             config,
         )?;
 
-        Ok(Self {
-            tx: tx.expect("TX should be created when tx_pin is provided"),
-            rx: rx.expect("RX should be created when rx_pin is provided"),
-        })
+        Ok(Self { tx, rx })
     }
 
     /// Create a new buffered LPUART instance with RTS/CTS flow control
@@ -227,7 +251,6 @@ impl<'a> BufferedLpuart<'a> {
         rx_buffer: &'a mut [u8],
         config: Config,
     ) -> Result<Self> {
-        // Configure all pins
         tx_pin.as_tx();
         rx_pin.as_rx();
         rts_pin.as_rts();
@@ -235,19 +258,16 @@ impl<'a> BufferedLpuart<'a> {
 
         let (tx, rx) = Self::new_inner::<T>(
             inner,
-            Some(tx_pin.into()),
-            Some(rx_pin.into()),
+            tx_pin.into(),
+            rx_pin.into(),
             Some(rts_pin.into()),
             Some(cts_pin.into()),
-            Some(tx_buffer),
-            Some(rx_buffer),
+            tx_buffer,
+            rx_buffer,
             config,
         )?;
 
-        Ok(Self {
-            tx: tx.expect("TX should be created when tx_pin is provided"),
-            rx: rx.expect("RX should be created when rx_pin is provided"),
-        })
+        Ok(Self { tx, rx })
     }
 
     /// Create a new buffered LPUART with only RTS flow control (RX flow control)
@@ -267,19 +287,16 @@ impl<'a> BufferedLpuart<'a> {
 
         let (tx, rx) = Self::new_inner::<T>(
             inner,
-            Some(tx_pin.into()),
-            Some(rx_pin.into()),
+            tx_pin.into(),
+            rx_pin.into(),
             Some(rts_pin.into()),
-            None, // No CTS
-            Some(tx_buffer),
-            Some(rx_buffer),
+            None,
+            tx_buffer,
+            rx_buffer,
             config,
         )?;
 
-        Ok(Self {
-            tx: tx.expect("TX should be created when tx_pin is provided"),
-            rx: rx.expect("RX should be created when rx_pin is provided"),
-        })
+        Ok(Self { tx, rx })
     }
 
     /// Create a new buffered LPUART with only CTS flow control (TX flow control)
@@ -299,20 +316,18 @@ impl<'a> BufferedLpuart<'a> {
 
         let (tx, rx) = Self::new_inner::<T>(
             inner,
-            Some(tx_pin.into()),
-            Some(rx_pin.into()),
-            None, // No RTS
+            tx_pin.into(),
+            rx_pin.into(),
+            None,
             Some(cts_pin.into()),
-            Some(tx_buffer),
-            Some(rx_buffer),
+            tx_buffer,
+            rx_buffer,
             config,
         )?;
 
-        Ok(Self {
-            tx: tx.expect("TX should be created when tx_pin is provided"),
-            rx: rx.expect("RX should be created when rx_pin is provided"),
-        })
+        Ok(Self { tx, rx })
     }
+
     /// Split the buffered LPUART into separate TX and RX parts
     pub fn split(self) -> (BufferedLpuartTx<'a>, BufferedLpuartRx<'a>) {
         (self.tx, self.rx)
@@ -329,6 +344,33 @@ impl<'a> BufferedLpuart<'a> {
 // ============================================================================
 
 impl<'a> BufferedLpuartTx<'a> {
+    /// Helper for TX-only initialization
+    fn new_inner<T: Instance>(
+        inner: Peri<'a, T>,
+        tx_pin: Peri<'a, AnyPin>,
+        cts_pin: Option<Peri<'a, AnyPin>>,
+        tx_buffer: &'a mut [u8],
+        config: Config,
+    ) -> Result<BufferedLpuartTx<'a>> {
+        let state = BufferedLpuart::init_common::<T>(
+            &inner,
+            Some(tx_buffer),
+            None,
+            &config,
+            true,
+            false,
+            false,
+            cts_pin.is_some(),
+        )?;
+
+        Ok(BufferedLpuartTx {
+            info: T::info(),
+            state,
+            _tx_pin: tx_pin,
+            _cts_pin: cts_pin,
+        })
+    }
+
     pub fn new<T: Instance>(
         inner: Peri<'a, T>,
         tx_pin: Peri<'a, impl TxPin<T>>,
@@ -338,18 +380,7 @@ impl<'a> BufferedLpuartTx<'a> {
     ) -> Result<Self> {
         tx_pin.as_tx();
 
-        let (tx, _rx) = BufferedLpuart::new_inner::<T>(
-            inner,
-            Some(tx_pin.into()),
-            None, // No RX pin
-            None,
-            None,
-            Some(tx_buffer),
-            None, // No RX buffer
-            config,
-        )?;
-
-        tx.ok_or(Error::InvalidArgument)
+        Self::new_inner::<T>(inner, tx_pin.into(), None, tx_buffer, config)
     }
 
     /// Create a new TX-only buffered LPUART with CTS flow control
@@ -361,22 +392,10 @@ impl<'a> BufferedLpuartTx<'a> {
         tx_buffer: &'a mut [u8],
         config: Config,
     ) -> Result<Self> {
-        // Configure pins
         tx_pin.as_tx();
         cts_pin.as_cts();
 
-        let (tx, _rx) = BufferedLpuart::new_inner::<T>(
-            inner,
-            Some(tx_pin.into()),
-            None, // No RX pin
-            None, // No RTS pin
-            Some(cts_pin.into()),
-            Some(tx_buffer),
-            None, // No RX buffer
-            config,
-        )?;
-
-        tx.ok_or(Error::InvalidArgument)
+        Self::new_inner::<T>(inner, tx_pin.into(), Some(cts_pin.into()), tx_buffer, config)
     }
 }
 
@@ -465,6 +484,34 @@ impl<'a> BufferedLpuartTx<'a> {
 // ============================================================================
 
 impl<'a> BufferedLpuartRx<'a> {
+    /// Helper for RX-only initialization
+    fn new_inner<T: Instance>(
+        inner: Peri<'a, T>,
+        rx_pin: Peri<'a, AnyPin>,
+        rts_pin: Option<Peri<'a, AnyPin>>,
+        rx_buffer: &'a mut [u8],
+        config: Config,
+    ) -> Result<BufferedLpuartRx<'a>> {
+        let state = BufferedLpuart::init_common::<T>(
+            &inner,
+            None,
+            Some(rx_buffer),
+            &config,
+            false,
+            true,
+            rts_pin.is_some(),
+            false,
+        )?;
+
+        Ok(BufferedLpuartRx {
+            info: T::info(),
+            state,
+            _rx_pin: rx_pin,
+            _rts_pin: rts_pin,
+        })
+    }
+
+    /// Create a new RX-only buffered LPUART
     pub fn new<T: Instance>(
         inner: Peri<'a, T>,
         rx_pin: Peri<'a, impl RxPin<T>>,
@@ -474,18 +521,7 @@ impl<'a> BufferedLpuartRx<'a> {
     ) -> Result<Self> {
         rx_pin.as_rx();
 
-        let (_tx, rx) = BufferedLpuart::new_inner::<T>(
-            inner,
-            None, // No TX pin
-            Some(rx_pin.into()),
-            None,
-            None,
-            None, // No TX buffer
-            Some(rx_buffer),
-            config,
-        )?;
-
-        rx.ok_or(Error::InvalidArgument)
+        Self::new_inner::<T>(inner, rx_pin.into(), None, rx_buffer, config)
     }
 
     /// Create a new RX-only buffered LPUART with RTS flow control
@@ -497,22 +533,10 @@ impl<'a> BufferedLpuartRx<'a> {
         rx_buffer: &'a mut [u8],
         config: Config,
     ) -> Result<Self> {
-        // Configure pins
         rx_pin.as_rx();
         rts_pin.as_rts();
 
-        let (_tx, rx) = BufferedLpuart::new_inner::<T>(
-            inner,
-            None, // No TX pin
-            Some(rx_pin.into()),
-            Some(rts_pin.into()),
-            None, // No CTS pin
-            None, // No TX buffer
-            Some(rx_buffer),
-            config,
-        )?;
-
-        rx.ok_or(Error::InvalidArgument)
+        Self::new_inner::<T>(inner, rx_pin.into(), Some(rts_pin.into()), rx_buffer, config)
     }
 }
 
