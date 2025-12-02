@@ -279,13 +279,13 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
     }
 
     fn blocking_read_internal(&mut self, address: u8, read: &mut [u8], send_stop: SendStop) -> Result<()> {
-        self.start(address, true)?;
-
         if read.is_empty() {
             return Err(Error::InvalidReadBufferLength);
         }
 
         for chunk in read.chunks_mut(256) {
+            self.start(address, true)?;
+
             // Wait until we have space in the TxFIFO
             while self.is_tx_fifo_full() {}
 
@@ -428,13 +428,13 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
     }
 
     async fn async_read_internal(&mut self, address: u8, read: &mut [u8], send_stop: SendStop) -> Result<()> {
-        self.async_start(address, true).await?;
-
         if read.is_empty() {
             return Err(Error::InvalidReadBufferLength);
         }
 
         for chunk in read.chunks_mut(256) {
+            self.async_start(address, true).await?;
+
             let wait = T::wait_cell().subscribe().await;
 
             T::regs().mier().write(|w| {
