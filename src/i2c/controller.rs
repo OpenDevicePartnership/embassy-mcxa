@@ -375,28 +375,15 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
         Self::new_inner(peri, scl, sda, config)
     }
 
-    async fn async_start(&mut self, address: u8, read: bool) -> Result<()> {
-        if address >= 0x80 {
-            return Err(Error::AddressOutOfRange(address));
-        }
-
+    async fn wait_for<F, G>(&mut self, mut f: F, mut g: G) -> Result<()>
+    where
+        F: FnMut(&mut Self),
+        G: FnMut(&mut Self),
+    {
         let wait = T::wait_cell().subscribe().await;
 
-        T::regs().mier().write(|w| {
-            w.tdie()
-                .enabled()
-                .ndie()
-                .enabled()
-                .alie()
-                .enabled()
-                .feie()
-                .enabled()
-                .pltie()
-                .enabled()
-        });
-
-        let addr_rw = address << 1 | if read { 1 } else { 0 };
-        self.send_cmd(if self.is_hs { Cmd::StartHs } else { Cmd::Start }, addr_rw);
+        f(self);
+        g(self);
 
         wait.await.map_err(|_| Error::Other)?;
 
@@ -404,61 +391,15 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
         self.status()
     }
 
-    async fn async_stop(&mut self) -> Result<()> {
-        let wait = T::wait_cell().subscribe().await;
-
-        T::regs().mier().write(|w| {
-            w.tdie()
-                .enabled()
-                .ndie()
-                .enabled()
-                .alie()
-                .enabled()
-                .feie()
-                .enabled()
-                .pltie()
-                .enabled()
-        });
-
-        self.send_cmd(Cmd::Stop, 0);
-
-        wait.await.map_err(|_| Error::Other)?;
-
-        self.status()
-    }
-
-    async fn async_read_internal(&mut self, address: u8, read: &mut [u8], send_stop: SendStop) -> Result<()> {
-        if read.is_empty() {
-            return Err(Error::InvalidReadBufferLength);
+    async fn async_start(&mut self, address: u8, read: bool) -> Result<()> {
+        if address >= 0x80 {
+            return Err(Error::AddressOutOfRange(address));
         }
 
-        for chunk in read.chunks_mut(256) {
-            self.async_start(address, true).await?;
-
-            let wait = T::wait_cell().subscribe().await;
-
-            T::regs().mier().write(|w| {
-                w.tdie()
-                    .enabled()
-                    .ndie()
-                    .enabled()
-                    .alie()
-                    .enabled()
-                    .feie()
-                    .enabled()
-                    .pltie()
-                    .enabled()
-            });
-
-            self.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
-
-            wait.await.map_err(|_| Error::Other)?;
-
-            for byte in chunk.iter_mut() {
-                let wait = T::wait_cell().subscribe().await;
-
+        self.wait_for(
+            |_| {
                 T::regs().mier().write(|w| {
-                    w.rdie()
+                    w.tdie()
                         .enabled()
                         .ndie()
                         .enabled()
@@ -469,8 +410,89 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
                         .pltie()
                         .enabled()
                 });
+            },
+            |me| {
+                let addr_rw = address << 1 | if read { 1 } else { 0 };
+                me.send_cmd(if me.is_hs { Cmd::StartHs } else { Cmd::Start }, addr_rw);
+            },
+        )
+        .await
+    }
 
-                wait.await.map_err(|_| Error::Other)?;
+    async fn async_stop(&mut self) -> Result<()> {
+        self.wait_for(
+            |_| {
+                T::regs().mier().write(|w| {
+                    w.tdie()
+                        .enabled()
+                        .ndie()
+                        .enabled()
+                        .alie()
+                        .enabled()
+                        .feie()
+                        .enabled()
+                        .pltie()
+                        .enabled()
+                });
+            },
+            |me| {
+                me.send_cmd(Cmd::Stop, 0);
+            },
+        )
+        .await
+    }
+
+    async fn async_read_internal(&mut self, address: u8, read: &mut [u8], send_stop: SendStop) -> Result<()> {
+        if read.is_empty() {
+            return Err(Error::InvalidReadBufferLength);
+        }
+
+        for chunk in read.chunks_mut(256) {
+            self.async_start(address, true).await?;
+
+            self.wait_for(
+                |_| {
+                    T::regs().mier().write(|w| {
+                        w.tdie()
+                            .enabled()
+                            .ndie()
+                            .enabled()
+                            .alie()
+                            .enabled()
+                            .feie()
+                            .enabled()
+                            .pltie()
+                            .enabled()
+                    });
+                },
+                |me| {
+                    me.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
+                },
+            )
+            .await?;
+
+            for byte in chunk.iter_mut() {
+                self.wait_for(
+                    |_| {
+                        T::regs().mier().write(|w| {
+                            w.rdie()
+                                .enabled()
+                                .ndie()
+                                .enabled()
+                                .alie()
+                                .enabled()
+                                .feie()
+                                .enabled()
+                                .pltie()
+                                .enabled()
+                        });
+                    },
+                    |_| {
+                        // No further commands needed, just wait for data to
+                        // reach the FIFO.
+                    },
+                )
+                .await?;
 
                 *byte = T::regs().mrdr().read().data().bits();
             }
@@ -502,24 +524,26 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
         }
 
         for byte in write {
-            let wait = T::wait_cell().subscribe().await;
-
-            T::regs().mier().write(|w| {
-                w.tdie()
-                    .enabled()
-                    .ndie()
-                    .enabled()
-                    .alie()
-                    .enabled()
-                    .feie()
-                    .enabled()
-                    .pltie()
-                    .enabled()
-            });
-
-            self.send_cmd(Cmd::Transmit, *byte);
-
-            wait.await.map_err(|_| Error::Other)?;
+            self.wait_for(
+                |_| {
+                    T::regs().mier().write(|w| {
+                        w.tdie()
+                            .enabled()
+                            .ndie()
+                            .enabled()
+                            .alie()
+                            .enabled()
+                            .feie()
+                            .enabled()
+                            .pltie()
+                            .enabled()
+                    });
+                },
+                |me| {
+                    me.send_cmd(Cmd::Transmit, *byte);
+                },
+            )
+            .await?;
         }
 
         if send_stop == SendStop::Yes {
@@ -531,17 +555,17 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
 
     // Public API: Async
 
-    /// Read from address into buffer blocking caller until done.
+    /// Read from address into buffer asynchronously.
     pub async fn async_read(&mut self, address: u8, read: &mut [u8]) -> Result<()> {
         self.async_read_internal(address, read, SendStop::Yes).await
     }
 
-    /// Write to address from buffer blocking caller until done.
+    /// Write to address from buffer asynchronously.
     pub async fn async_write(&mut self, address: u8, write: &[u8]) -> Result<()> {
         self.async_write_internal(address, write, SendStop::Yes).await
     }
 
-    /// Write to address from bytes and read from address into buffer blocking caller until done.
+    /// Write to address from bytes and read from address into buffer asynchronously.
     pub async fn async_write_read(&mut self, address: u8, write: &[u8], read: &mut [u8]) -> Result<()> {
         self.async_write_internal(address, write, SendStop::No).await?;
         self.async_read_internal(address, read, SendStop::Yes).await
