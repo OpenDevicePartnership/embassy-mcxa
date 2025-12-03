@@ -283,7 +283,10 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
             return Err(Error::InvalidReadBufferLength);
         }
 
-        for chunk in read.chunks_mut(256) {
+        let chunks = read.chunks_mut(256);
+        let chunks_len = chunks.len();
+
+        for (i, chunk) in chunks.enumerate() {
             self.start(address, true)?;
 
             // Wait until we have space in the TxFIFO
@@ -298,7 +301,7 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
                 *byte = T::regs().mrdr().read().data().bits();
             }
 
-            if send_stop == SendStop::Yes {
+            if send_stop == SendStop::Yes && i == (chunks_len - 1) {
                 self.stop()?;
             }
         }
@@ -375,36 +378,49 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
         Self::new_inner(peri, scl, sda, config)
     }
 
+    fn enable_rx_ints(&mut self) {
+        T::regs().mier().write(|w| {
+            w.rdie()
+                .enabled()
+                .ndie()
+                .enabled()
+                .alie()
+                .enabled()
+                .feie()
+                .enabled()
+                .pltie()
+                .enabled()
+        });
+    }
+
+    fn enable_tx_ints(&mut self) {
+        T::regs().mier().write(|w| {
+            w.tdie()
+                .enabled()
+                .ndie()
+                .enabled()
+                .alie()
+                .enabled()
+                .feie()
+                .enabled()
+                .pltie()
+                .enabled()
+        });
+    }
+
     async fn async_start(&mut self, address: u8, read: bool) -> Result<()> {
         if address >= 0x80 {
             return Err(Error::AddressOutOfRange(address));
         }
 
-        let enable_ints = || {
-            T::regs().mier().write(|w| {
-                w.tdie()
-                    .enabled()
-                    .ndie()
-                    .enabled()
-                    .alie()
-                    .enabled()
-                    .feie()
-                    .enabled()
-                    .pltie()
-                    .enabled()
-            });
-        };
-
-        // Send the start command
+        // send the start command
         let addr_rw = address << 1 | if read { 1 } else { 0 };
-        enable_ints();
         self.send_cmd(if self.is_hs { Cmd::StartHs } else { Cmd::Start }, addr_rw);
 
-        // Wait for the start command to be drained.
         T::wait_cell()
             .wait_for(|| {
-                // re-enable ints in case we woke for the wrong reason
-                enable_ints();
+                // enable interrupts
+                self.enable_tx_ints();
                 // if the command FIFO is empty, we're done sending start
                 self.is_tx_fifo_empty()
             })
@@ -415,30 +431,13 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
     }
 
     async fn async_stop(&mut self) -> Result<()> {
-        let enable_ints = || {
-            T::regs().mier().write(|w| {
-                w.tdie()
-                    .enabled()
-                    .ndie()
-                    .enabled()
-                    .alie()
-                    .enabled()
-                    .feie()
-                    .enabled()
-                    .pltie()
-                    .enabled()
-            });
-        };
-
-        // Send the stop command
-        enable_ints();
+        // send the stop command
         self.send_cmd(Cmd::Stop, 0);
 
-        // Wait for the start command to be drained.
         T::wait_cell()
             .wait_for(|| {
-                // re-enable ints in case we woke for the wrong reason
-                enable_ints();
+                // enable interrupts
+                self.enable_tx_ints();
                 // if the command FIFO is empty, we're done sending start
                 self.is_tx_fifo_empty()
             })
@@ -453,7 +452,10 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             return Err(Error::InvalidReadBufferLength);
         }
 
-        for chunk in read.chunks_mut(256) {
+        let chunks = read.chunks_mut(256);
+        let chunks_len = chunks.len();
+
+        for (i, chunk) in chunks.enumerate() {
             self.async_start(address, true).await?;
 
             let enable_ints = || {
@@ -472,12 +474,14 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             };
 
             enable_ints();
+
+            // send receive command
             self.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
 
             T::wait_cell()
                 .wait_for(|| {
-                    // re-enable ints in case we woke for the wrong reason
-                    enable_ints();
+                    // enable interrupts
+                    self.enable_tx_ints();
                     // if the command FIFO is empty, we're done sending start
                     self.is_tx_fifo_empty()
                 })
@@ -485,25 +489,10 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
                 .map_err(|_| Error::Other)?;
 
             for byte in chunk.iter_mut() {
-                let enable_ints = || {
-                    T::regs().mier().write(|w| {
-                        w.rdie()
-                            .enabled()
-                            .ndie()
-                            .enabled()
-                            .alie()
-                            .enabled()
-                            .feie()
-                            .enabled()
-                            .pltie()
-                            .enabled()
-                    });
-                };
-
                 T::wait_cell()
                     .wait_for(|| {
-                        // re-enable ints in case we woke for the wrong reason
-                        enable_ints();
+                        // enable interrupts
+                        self.enable_rx_ints();
                         // it the rx FIFO is not empty, we need to read a byte
                         !self.is_rx_fifo_empty()
                     })
@@ -513,7 +502,7 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
                 *byte = T::regs().mrdr().read().data().bits();
             }
 
-            if send_stop == SendStop::Yes {
+            if send_stop == SendStop::Yes && i == (chunks_len - 1) {
                 self.async_stop().await?;
             }
         }
@@ -539,26 +528,11 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             defmt::trace!("Empty write, write probing?");
         }
 
-        let enable_ints = || {
-            T::regs().mier().write(|w| {
-                w.tdie()
-                    .enabled()
-                    .ndie()
-                    .enabled()
-                    .alie()
-                    .enabled()
-                    .feie()
-                    .enabled()
-                    .pltie()
-                    .enabled()
-            });
-        };
-
         for byte in write {
             T::wait_cell()
                 .wait_for(|| {
-                    // re-enable ints in case we woke for the wrong reason
-                    enable_ints();
+                    // enable interrupts
+                    self.enable_tx_ints();
                     // initiate trasmit
                     self.send_cmd(Cmd::Transmit, *byte);
                     // it the rx FIFO is not empty, we're done transmiting
