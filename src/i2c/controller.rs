@@ -283,10 +283,7 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
             return Err(Error::InvalidReadBufferLength);
         }
 
-        let chunks = read.chunks_mut(256);
-        let chunks_len = chunks.len();
-
-        for (i, chunk) in chunks.enumerate() {
+        for chunk in read.chunks_mut(256) {
             self.start(address, true)?;
 
             // Wait until we have space in the TxFIFO
@@ -300,10 +297,10 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
 
                 *byte = T::regs().mrdr().read().data().bits();
             }
+        }
 
-            if send_stop == SendStop::Yes && i == (chunks_len - 1) {
-                self.stop()?;
-            }
+        if send_stop == SendStop::Yes {
+            self.stop()?;
         }
 
         Ok(())
@@ -452,10 +449,7 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             return Err(Error::InvalidReadBufferLength);
         }
 
-        let chunks = read.chunks_mut(256);
-        let chunks_len = chunks.len();
-
-        for (i, chunk) in chunks.enumerate() {
+        for chunk in read.chunks_mut(256) {
             self.async_start(address, true).await?;
 
             // send receive command
@@ -484,10 +478,10 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
 
                 *byte = T::regs().mrdr().read().data().bits();
             }
+        }
 
-            if send_stop == SendStop::Yes && i == (chunks_len - 1) {
-                self.async_stop().await?;
-            }
+        if send_stop == SendStop::Yes {
+            self.async_stop().await?;
         }
 
         Ok(())
