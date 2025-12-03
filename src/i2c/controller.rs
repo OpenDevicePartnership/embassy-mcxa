@@ -1,5 +1,6 @@
 //! LPI2C controller driver
 
+use core::future::Future;
 use core::marker::PhantomData;
 
 use embassy_hal_internal::Peri;
@@ -529,13 +530,21 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
     // Public API: Async
 
     /// Read from address into buffer asynchronously.
-    pub async fn async_read(&mut self, address: u8, read: &mut [u8]) -> Result<()> {
-        self.async_read_internal(address, read, SendStop::Yes).await
+    pub fn async_read<'a>(
+        &mut self,
+        address: u8,
+        read: &'a mut [u8],
+    ) -> impl Future<Output = Result<()>> + use<'_, 'a, 'd, T> {
+        self.async_read_internal(address, read, SendStop::Yes)
     }
 
     /// Write to address from buffer asynchronously.
-    pub async fn async_write(&mut self, address: u8, write: &[u8]) -> Result<()> {
-        self.async_write_internal(address, write, SendStop::Yes).await
+    pub fn async_write<'a>(
+        &mut self,
+        address: u8,
+        write: &'a [u8],
+    ) -> impl Future<Output = Result<()>> + use<'_, 'a, 'd, T> {
+        self.async_write_internal(address, write, SendStop::Yes)
     }
 
     /// Write to address from bytes and read from address into buffer asynchronously.
