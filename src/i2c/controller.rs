@@ -375,71 +375,77 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
         Self::new_inner(peri, scl, sda, config)
     }
 
-    async fn wait_for<F, G>(&mut self, mut f: F, mut g: G) -> Result<()>
-    where
-        F: FnMut(&mut Self),
-        G: FnMut(&mut Self),
-    {
-        let wait = T::wait_cell().subscribe().await;
-
-        f(self);
-        g(self);
-
-        wait.await.map_err(|_| Error::Other)?;
-
-        // Check controller status
-        self.status()
-    }
-
     async fn async_start(&mut self, address: u8, read: bool) -> Result<()> {
         if address >= 0x80 {
             return Err(Error::AddressOutOfRange(address));
         }
 
-        self.wait_for(
-            |_| {
-                T::regs().mier().write(|w| {
-                    w.tdie()
-                        .enabled()
-                        .ndie()
-                        .enabled()
-                        .alie()
-                        .enabled()
-                        .feie()
-                        .enabled()
-                        .pltie()
-                        .enabled()
-                });
-            },
-            |me| {
-                let addr_rw = address << 1 | if read { 1 } else { 0 };
-                me.send_cmd(if me.is_hs { Cmd::StartHs } else { Cmd::Start }, addr_rw);
-            },
-        )
-        .await
+        let enable_ints = || {
+            T::regs().mier().write(|w| {
+                w.tdie()
+                    .enabled()
+                    .ndie()
+                    .enabled()
+                    .alie()
+                    .enabled()
+                    .feie()
+                    .enabled()
+                    .pltie()
+                    .enabled()
+            });
+        };
+
+        // Send the start command
+        let addr_rw = address << 1 | if read { 1 } else { 0 };
+        enable_ints();
+        self.send_cmd(if self.is_hs { Cmd::StartHs } else { Cmd::Start }, addr_rw);
+
+        // Wait for the start command to be drained.
+        T::wait_cell()
+            .wait_for(|| {
+                // re-enable ints in case we woke for the wrong reason
+                enable_ints();
+                // if the command FIFO is empty, we're done sending start
+                self.is_tx_fifo_empty()
+            })
+            .await
+            .map_err(|_| Error::Other)?;
+
+        self.status()
     }
 
     async fn async_stop(&mut self) -> Result<()> {
-        self.wait_for(
-            |_| {
-                T::regs().mier().write(|w| {
-                    w.tdie()
-                        .enabled()
-                        .ndie()
-                        .enabled()
-                        .alie()
-                        .enabled()
-                        .feie()
-                        .enabled()
-                        .pltie()
-                        .enabled()
-                });
-            },
-            |me| {
-                me.send_cmd(Cmd::Stop, 0);
-            },
-        )
-        .await
+        let enable_ints = || {
+            T::regs().mier().write(|w| {
+                w.tdie()
+                    .enabled()
+                    .ndie()
+                    .enabled()
+                    .alie()
+                    .enabled()
+                    .feie()
+                    .enabled()
+                    .pltie()
+                    .enabled()
+            });
+        };
+
+        // Send the stop command
+        enable_ints();
+        self.send_cmd(Cmd::Stop, 0);
+
+        // Wait for the start command to be drained.
+        T::wait_cell()
+            .wait_for(|| {
+                // re-enable ints in case we woke for the wrong reason
+                enable_ints();
+                // if the command FIFO is empty, we're done sending start
+                self.is_tx_fifo_empty()
+            })
+            .await
+            .map_err(|_| Error::Other)?;
+
+        self.status()
     }
 
     async fn async_read_internal(&mut self, address: u8, read: &mut [u8], send_stop: SendStop) -> Result<()> {
@@ -450,10 +456,38 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
         for chunk in read.chunks_mut(256) {
             self.async_start(address, true).await?;
 
-            self.wait_for(
-                |_| {
+            let enable_ints = || {
+                T::regs().mier().write(|w| {
+                    w.tdie()
+                        .enabled()
+                        .ndie()
+                        .enabled()
+                        .alie()
+                        .enabled()
+                        .feie()
+                        .enabled()
+                        .pltie()
+                        .enabled()
+                });
+            };
+
+            enable_ints();
+            self.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
+
+            T::wait_cell()
+                .wait_for(|| {
+                    // re-enable ints in case we woke for the wrong reason
+                    enable_ints();
+                    // if the command FIFO is empty, we're done sending start
+                    self.is_tx_fifo_empty()
+                })
+                .await
+                .map_err(|_| Error::Other)?;
+
+            for byte in chunk.iter_mut() {
+                let enable_ints = || {
                     T::regs().mier().write(|w| {
-                        w.tdie()
+                        w.rdie()
                             .enabled()
                             .ndie()
                             .enabled()
@@ -464,35 +498,17 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
                             .pltie()
                             .enabled()
                     });
-                },
-                |me| {
-                    me.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
-                },
-            )
-            .await?;
+                };
 
-            for byte in chunk.iter_mut() {
-                self.wait_for(
-                    |_| {
-                        T::regs().mier().write(|w| {
-                            w.rdie()
-                                .enabled()
-                                .ndie()
-                                .enabled()
-                                .alie()
-                                .enabled()
-                                .feie()
-                                .enabled()
-                                .pltie()
-                                .enabled()
-                        });
-                    },
-                    |_| {
-                        // No further commands needed, just wait for data to
-                        // reach the FIFO.
-                    },
-                )
-                .await?;
+                T::wait_cell()
+                    .wait_for(|| {
+                        // re-enable ints in case we woke for the wrong reason
+                        enable_ints();
+                        // it the rx FIFO is not empty, we need to read a byte
+                        !self.is_rx_fifo_empty()
+                    })
+                    .await
+                    .map_err(|_| Error::ReadFail)?;
 
                 *byte = T::regs().mrdr().read().data().bits();
             }
@@ -523,27 +539,33 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             defmt::trace!("Empty write, write probing?");
         }
 
+        let enable_ints = || {
+            T::regs().mier().write(|w| {
+                w.tdie()
+                    .enabled()
+                    .ndie()
+                    .enabled()
+                    .alie()
+                    .enabled()
+                    .feie()
+                    .enabled()
+                    .pltie()
+                    .enabled()
+            });
+        };
+
         for byte in write {
-            self.wait_for(
-                |_| {
-                    T::regs().mier().write(|w| {
-                        w.tdie()
-                            .enabled()
-                            .ndie()
-                            .enabled()
-                            .alie()
-                            .enabled()
-                            .feie()
-                            .enabled()
-                            .pltie()
-                            .enabled()
-                    });
-                },
-                |me| {
-                    me.send_cmd(Cmd::Transmit, *byte);
-                },
-            )
-            .await?;
+            T::wait_cell()
+                .wait_for(|| {
+                    // re-enable ints in case we woke for the wrong reason
+                    enable_ints();
+                    // initiate trasmit
+                    self.send_cmd(Cmd::Transmit, *byte);
+                    // it the rx FIFO is not empty, we're done transmiting
+                    self.is_tx_fifo_empty()
+                })
+                .await
+                .map_err(|_| Error::WriteFail)?;
         }
 
         if send_stop == SendStop::Yes {
