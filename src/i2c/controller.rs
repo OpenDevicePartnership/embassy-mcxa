@@ -438,7 +438,7 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             .wait_for(|| {
                 // enable interrupts
                 self.enable_tx_ints();
-                // if the command FIFO is empty, we're done sending start
+                // if the command FIFO is empty, we're done sending stop
                 self.is_tx_fifo_empty()
             })
             .await
@@ -457,23 +457,6 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
 
         for (i, chunk) in chunks.enumerate() {
             self.async_start(address, true).await?;
-
-            let enable_ints = || {
-                T::regs().mier().write(|w| {
-                    w.tdie()
-                        .enabled()
-                        .ndie()
-                        .enabled()
-                        .alie()
-                        .enabled()
-                        .feie()
-                        .enabled()
-                        .pltie()
-                        .enabled()
-                });
-            };
-
-            enable_ints();
 
             // send receive command
             self.send_cmd(Cmd::Receive, (chunk.len() - 1) as u8);
