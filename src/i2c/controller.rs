@@ -187,25 +187,31 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
         }
     }
 
+    /// Resets both TX and RX FIFOs dropping their contents.
     fn reset_fifos() {
         critical_section::with(|_| {
             T::regs().mcr().modify(|_, w| w.rtf().reset().rrf().reset());
         });
     }
 
+    /// Checks whether the TX FIFO is full
     fn is_tx_fifo_full() -> bool {
         let txfifo_size = 1 << T::regs().param().read().mtxfifo().bits();
         T::regs().mfsr().read().txcount().bits() == txfifo_size
     }
 
+    /// Checks whether the TX FIFO is empty
     fn is_tx_fifo_empty() -> bool {
         T::regs().mfsr().read().txcount() == 0
     }
 
+    /// Checks whether the RX FIFO is empty.
     fn is_rx_fifo_empty() -> bool {
         T::regs().mfsr().read().rxcount() == 0
     }
 
+    /// Reads and parses the controller status producing an
+    /// appropriate `Result<(), Error>` variant.
     fn status() -> Result<()> {
         let msr = T::regs().msr().read();
         T::regs().msr().write(|w| {
@@ -240,6 +246,10 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
         }
     }
 
+    /// Inserts the given command into the outgoing FIFO.
+    ///
+    /// Caller must ensure there is space in the FIFO for the new
+    /// command.
     fn send_cmd(cmd: Cmd, data: u8) {
         #[cfg(feature = "defmt")]
         defmt::trace!(
@@ -255,6 +265,12 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
             .write(|w| unsafe { w.data().bits(data) }.cmd().variant(cmd));
     }
 
+    /// Prepares an appropriate Start condition on bus by issuing a
+    /// `Start` command together with the device address and R/w bit.
+    ///
+    /// Blocks waiting for space in the FIFO to become available, then
+    /// sends the command and blocks waiting for the FIFO to become
+    /// empty ensuring the command was sent.
     fn start(&mut self, address: u8, read: bool) -> Result<()> {
         if address >= 0x80 {
             return Err(Error::AddressOutOfRange(address));
@@ -273,6 +289,12 @@ impl<'d, T: Instance, M: Mode> I2c<'d, T, M> {
         Self::status()
     }
 
+    /// Prepares a Stop condition on the bus.
+    ///
+    /// Analogous to `start`, this blocks waiting for space in the
+    /// FIFO to become available, then sends the command and blocks
+    /// waiting for the FIFO to become empty ensuring the command was
+    /// sent.
     fn stop() -> Result<()> {
         // Wait until we have space in the TxFIFO
         while Self::is_tx_fifo_full() {}
@@ -381,6 +403,19 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
         Self::new_inner(peri, scl, sda, config)
     }
 
+    fn remediation() {
+        #[cfg(feature = "defmt")]
+        defmt::trace!("Future dropped, issuing stop",);
+
+        // if the FIFO is not empty, drop its contents.
+        if !Self::is_tx_fifo_empty() {
+            Self::reset_fifos();
+        }
+
+        // send a stop command
+        let _ = Self::stop();
+    }
+
     fn enable_rx_ints(&mut self) {
         T::regs().mier().write(|w| {
             w.rdie()
@@ -455,13 +490,8 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             return Err(Error::InvalidReadBufferLength);
         }
 
-        let on_drop = OnDrop::new(|| {
-            if Self::is_tx_fifo_full() {
-                Self::reset_fifos();
-            }
-
-            let _ = Self::stop();
-        });
+        // perform corrective action if the future is dropped
+        let on_drop = OnDrop::new(|| Self::remediation());
 
         for chunk in read.chunks_mut(256) {
             self.async_start(address, true).await?;
@@ -484,7 +514,7 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
                     .wait_for(|| {
                         // enable interrupts
                         self.enable_rx_ints();
-                        // it the rx FIFO is not empty, we need to read a byte
+                        // if the rx FIFO is not empty, we need to read a byte
                         !Self::is_rx_fifo_empty()
                     })
                     .await
@@ -498,6 +528,7 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             self.async_stop().await?;
         }
 
+        // defuse it if the future is not dropped
         on_drop.defuse();
 
         Ok(())
@@ -506,13 +537,8 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
     async fn async_write_internal(&mut self, address: u8, write: &[u8], send_stop: SendStop) -> Result<()> {
         self.async_start(address, false).await?;
 
-        let on_drop = OnDrop::new(|| {
-            if Self::is_tx_fifo_full() {
-                Self::reset_fifos();
-            }
-
-            let _ = Self::stop();
-        });
+        // perform corrective action if the future is dropped
+        let on_drop = OnDrop::new(|| Self::remediation());
 
         // Usually, embassy HALs error out with an empty write,
         // however empty writes are useful for writing I2C scanning
@@ -534,9 +560,9 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
                 .wait_for(|| {
                     // enable interrupts
                     self.enable_tx_ints();
-                    // initiate trasmit
+                    // initiate transmit
                     Self::send_cmd(Cmd::Transmit, *byte);
-                    // it the rx FIFO is not empty, we're done transmiting
+                    // if the tx FIFO is empty, we're done transmiting
                     Self::is_tx_fifo_empty()
                 })
                 .await
@@ -547,6 +573,7 @@ impl<'d, T: Instance> I2c<'d, T, Async> {
             self.async_stop().await?;
         }
 
+        // defuse it if the future is not dropped
         on_drop.defuse();
 
         Ok(())
